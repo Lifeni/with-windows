@@ -72,7 +72,7 @@ docs/                           用户、开发与设计文档
 
 应用首次执行示例初始化时（全新安装与升级后的首次启动均可能触发），会按类别检查待办与脚本数据：对应主文件或备份尚不存在时，写入三条示例待办和三个示例脚本（手动环境巡检、每日摘要、每周发布检查）。已有数据不会被覆盖；初始化完成后写入 `sample-content.json`，因此用户在界面中删空列表后不会再次出现示例。
 
-亮暗主题切换会同时写入当前用户的 `AppsUseLightTheme` 与 `SystemUsesLightTheme`，并广播 `WM_SETTINGCHANGE`；主窗口使用系统标题栏，跟随 Windows 主题，不再调用 `AppWindowTitleBar.PreferredTheme` 或手写 caption 按钮颜色。应用壁纸时只通过 `SystemParametersInfo` 替换图片，不覆写 `WallpaperStyle` / `TileWallpaper`，保留用户当前选择的契合度和平铺位置。自动切换按最近一次成功获取的经纬度计算日出日落；位置权限不可用、定位超时或没有有效坐标时，开关保持开启并退回每天 `07:00` 切换到亮色、`19:00` 切换到暗色。关闭主窗口驻留托盘时继续，应用完全退出后停止；应用启动时按当前时刻对账，定时器因睡眠或系统繁忙迟到后也会在触发时重新对账，但不重放退出期间错过的每一次切换。拨动自动切换开关只重新布防，当前主题已匹配时不会重复应用主题和壁纸；布防、启动对账与定时应用均在后台线程执行，不得阻塞 UI 线程。
+亮暗主题切换会同时写入当前用户的 `AppsUseLightTheme` 与 `SystemUsesLightTheme`，并依次广播 `WM_SETTINGCHANGE`（`ImmersiveColorSet`）与 `WM_THEMECHANGED`；主窗口使用系统标题栏，并通过 DWM 的 `DWMWA_USE_IMMERSIVE_DARK_MODE` 同步非客户区亮暗，不调用 `AppWindowTitleBar.PreferredTheme` 或手写 caption 按钮颜色。主题广播在后台线程等待顶层窗口处理，不使用异步指针广播。应用壁纸时只通过 `SystemParametersInfo` 替换图片，不覆写 `WallpaperStyle` / `TileWallpaper`，保留用户当前选择的契合度和平铺位置。自动切换按最近一次成功获取的经纬度计算日出日落；位置权限不可用、定位超时或没有有效坐标时，开关保持开启并退回每天 `07:00` 切换到亮色、`19:00` 切换到暗色。关闭主窗口驻留托盘时继续，应用完全退出后停止；应用启动时按当前时刻对账，定时器因睡眠或系统繁忙迟到后也会在触发时重新对账，但不重放退出期间错过的每一次切换。拨动自动切换开关只重新布防，当前主题已匹配时不会重复应用主题和壁纸；布防、启动对账与定时应用均在后台线程执行，不得阻塞 UI 线程。
 
 配置模型当前为 v7。`tools` 只保存当前可配置热键的工具，切换页的显示模式与主题动作不计入其中。`displayMode.modes` 保存切换页勾选的显示模式候选，至少两项；加载时过滤未知值、去重，不足两项时按固定顺序自动补足。`themeSwitch` 保存 `scheduleEnabled`、最近一次有效坐标 `latitude` / `longitude`、`locationUpdatedAt` 以及亮色和暗色壁纸路径；v1 至 v6 加载时自动迁移，旧手动时间字段不再读取。坐标不完整或越界、空白壁纸路径会在加载时自愈清理。`tray.iconStyle` 保存托盘图标样式：默认 `lightning-thin` 使用预生成细线闪电 ICO；`default` 使用 `Assets/with-windows.ico` 黄色图标。旧标准、粗线或实验闪电值加载时统一迁移为细线。设置页修改后立即生效，无需重启。
 

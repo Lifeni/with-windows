@@ -40,6 +40,10 @@ public class WindowInteropTests
     public void IsWindow_空句柄_恒为假()
         => Assert.False(WindowInterop.IsWindow(IntPtr.Zero));
 
+    [Fact]
+    public void SetTitleBarDarkMode_空句柄_返回假()
+        => Assert.False(WindowInterop.SetTitleBarDarkMode(IntPtr.Zero, dark: true));
+
     [Theory]
     [InlineData(100, 200, 0x00C80064)]
     [InlineData(-1920, 200, 0x00C8F880)]

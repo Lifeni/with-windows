@@ -100,6 +100,8 @@ XAML 绑定路径错误是静默失败——界面空白且没有任何异常。
 
 主窗口的稳定基线是**标准系统标题栏**：`MainWindow.xaml` 不再放 `TitleBar` 控件，code-behind 不设置 `ExtendsContentIntoTitleBar`、不调用 `SetTitleBar`，也不写 `AppWindowTitleBar.PreferredTheme` 或 caption 按钮颜色。导航折叠使用 `NavigationView` 内置按钮。
 
+`FrameworkElement.ActualTheme` 只控制 XAML 内容，不会自动重绘 DWM 管理的非客户区。主窗口必须通过 `WindowInterop.SetTitleBarDarkMode` 调用 `DWMWA_USE_IMMERSIVE_DARK_MODE` 同步系统标题栏，并在低优先级 UI 队列中按实际亮暗值幂等执行；不要用这个需求作为恢复 `AppWindowTitleBar` 或自定义标题栏的理由。
+
 2026-12-04 的 WER 转储显示，自定义标题栏在窗口移动/DPI/主题变化组合下会进入 `CWindowChrome::UpdateBridgeWindowSizePosition → InputNonClientPointerSource::RunMoveSizeLoop → uxtheme` 的原生重入链，最终以 `0x80070578` 触发 `Microsoft.UI.Xaml.dll` 的 `0xC000027B`。继续在 `PreferredTheme`、按钮颜色或 `SetTitleBar` 上打补丁无法覆盖移动链路；不要再把这条路径加回来。
 
 窗口仍使用 `MicaBackdrop`，系统关闭按钮与 `Alt+F4` 仍通过 `AppWindow.Closing` 隐藏到托盘；真正退出只走托盘菜单。从托盘唤回时保留 `ClearCaptionButtonHover`，该清理对标准标题栏无副作用。

@@ -1,5 +1,6 @@
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Dwm;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace WithWindows.Core.Interop;
@@ -33,6 +34,25 @@ public static class WindowInterop
     /// </summary>
     public static bool IsWindow(IntPtr hwnd)
         => hwnd != IntPtr.Zero && PInvoke.IsWindow(new HWND(hwnd));
+
+    /// <summary>
+    /// 同步系统标题栏的亮暗外观。WinUI 的 <c>ActualTheme</c> 只覆盖 XAML 内容，
+    /// 不会自动改写 DWM 绘制的非客户区；这里使用系统提供的 immersive dark mode 属性，
+    /// 不扩展内容到标题栏，也不触碰 <c>AppWindowTitleBar</c>。
+    /// </summary>
+    public static unsafe bool SetTitleBarDarkMode(IntPtr hwnd, bool dark)
+    {
+        if (!IsWindow(hwnd))
+            return false;
+
+        int enabled = dark ? 1 : 0;
+        HRESULT result = PInvoke.DwmSetWindowAttribute(
+            new HWND(hwnd),
+            DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &enabled,
+            (uint)sizeof(int));
+        return result.Succeeded;
+    }
 
     /// <summary>
     /// 把窗口提到最前。WinUI 的 <c>Window.Activate()</c> 对「已可见但在别的窗口后面」不可靠

@@ -8,6 +8,18 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ChromeDividerBrush" Color="#0F000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ChromeDividerBrush" Color="#33000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="ChromeDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
             <!--
                 设置类「一行」的最小高度（DIP）：卡片行与展开组件的标题行共用同一个值。
                 开关行天然比纯文字行高（ToggleSwitch 约 40 DIP），不统一最小值时
@@ -20,6 +32,21 @@
 
             <!-- 与卡片行右侧 16 DIP 内边距对齐，避免展开箭头贴边。 -->
             <Thickness x:Key="ExpanderChevronMargin">20,0,16,0</Thickness>
+
+            <!-- 待办与对话底部输入框共用的控制高度和文字样式。 -->
+            <x:Double x:Key="ComposerControlMinHeight">52</x:Double>
+
+            <Style x:Key="ComposerTextBoxStyle" TargetType="TextBox">
+                <Setter Property="MinHeight" Value="{StaticResource ComposerControlMinHeight}" />
+                <Setter Property="Padding" Value="16,16,16,16" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="0" />
+                <Setter Property="UseSystemFocusVisuals" Value="False" />
+            </Style>
 
             <!--
                 设置卡片与折叠卡片共用的表面。只在这里维护底色、1 DIP 描边和圆角，
@@ -40,6 +67,24 @@
                 <Setter Property="Padding" Value="0" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            </Style>
+
+            <!--
+                固定工具栏、状态栏与输入区共用的表面和 1 DIP 分隔线。
+                只在页面内容与固定栏交界处使用，滚动内容内部的卡片继续依靠自身描边，
+                避免整页出现过多横线。
+            -->
+            <Style x:Key="ChromeBarStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ChromeDividerBrush}" />
+            </Style>
+
+            <Style x:Key="ChromeHeaderBarStyle" TargetType="Border" BasedOn="{StaticResource ChromeBarStyle}">
+                <Setter Property="BorderThickness" Value="0,0,0,1" />
+            </Style>
+
+            <Style x:Key="ChromeFooterBarStyle" TargetType="Border" BasedOn="{StaticResource ChromeBarStyle}">
+                <Setter Property="BorderThickness" Value="0,1,0,0" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

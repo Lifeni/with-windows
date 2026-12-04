@@ -43,7 +43,7 @@ public static class SystemThemeInterop
                 key.SetValue("SystemUsesLightTheme", value, RegistryValueKind.DWord);
             }
 
-            BroadcastSettingChange("ImmersiveColorSet");
+            BroadcastThemeChange("ImmersiveColorSet");
             if (wallpaperPath is not null)
                 ApplyWallpaper(wallpaperPath);
         }
@@ -70,18 +70,30 @@ public static class SystemThemeInterop
         }
     }
 
-    private static unsafe void BroadcastSettingChange(string setting)
+    private static unsafe void BroadcastThemeChange(string setting)
     {
         fixed (char* settingPointer = setting)
         {
-            // SendNotifyMessage 不等待各窗口处理 WM_SETTINGCHANGE。此前使用
-            // SendMessageTimeout 逐个等待桌面、Shell 与各应用，实测单次广播约 1 秒，
-            // 从托盘或热键切换主题时会把 UI 线程一起卡住。
-            PInvoke.SendNotifyMessage(
+            // 主题切换会同时写入应用与系统主题。只广播 WM_SETTINGCHANGE 时，
+            // 部分只监听 WM_THEMECHANGED 的程序不会重绘。调用方都在后台线程，
+            // 因此这里等待窗口处理，避免异步广播指针在返回后失效。
+            PInvoke.SendMessageTimeout(
                 new HWND(new IntPtr(0xffff)),
                 Win32Constants.WM_SETTINGCHANGE,
                 default,
-                (nint)settingPointer);
+                (LPARAM)(nint)settingPointer,
+                SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_ABORTIFHUNG,
+                1000,
+                out _);
         }
+
+        PInvoke.SendMessageTimeout(
+            new HWND(new IntPtr(0xffff)),
+            Win32Constants.WM_THEMECHANGED,
+            default,
+            default(LPARAM),
+            SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_ABORTIFHUNG,
+            1000,
+            out _);
     }
 }

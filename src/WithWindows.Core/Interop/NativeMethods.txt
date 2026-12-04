@@ -2,6 +2,7 @@ CreateWindowEx
 AllowSetForegroundWindow
 DefWindowProc
 DestroyWindow
+DwmSetWindowAttribute
 EnumWindows
 GetDisplayConfigBufferSizes
 GetDpiForWindow
@@ -18,7 +19,7 @@ QueryDisplayConfig
 RegisterClassEx
 RegisterHotKey
 SendMessage
-SendNotifyMessage
+SendMessageTimeout
 SetDisplayConfig
 SetForegroundWindow
 SystemParametersInfo

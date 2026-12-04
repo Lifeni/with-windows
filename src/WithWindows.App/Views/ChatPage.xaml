@@ -119,72 +119,73 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid
-            MinHeight="48"
-            Padding="16,8"
-            Background="{ThemeResource LayerFillColorDefaultBrush}"
-            ColumnSpacing="4">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <Border Style="{StaticResource ChromeHeaderBarStyle}">
+            <Grid
+                MinHeight="48"
+                Padding="16,8"
+                ColumnSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-            <StackPanel VerticalAlignment="Center" Spacing="0">
-                <TextBlock
-                    x:Name="ChatSessionTitle"
-                    AutomationProperties.AutomationId="ChatSessionTitle"
-                    AutomationProperties.HeadingLevel="Level1"
-                    FontSize="11"
-                    FontWeight="SemiBold"
-                    Text="AI 对话"
-                    TextTrimming="CharacterEllipsis" />
-                <TextBlock
-                    x:Name="ChatModelInfo"
-                    AutomationProperties.AutomationId="ChatModelInfo"
-                    FontSize="11"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    TextTrimming="CharacterEllipsis" />
-            </StackPanel>
+                <StackPanel VerticalAlignment="Center" Spacing="0">
+                    <TextBlock
+                        x:Name="ChatSessionTitle"
+                        AutomationProperties.AutomationId="ChatSessionTitle"
+                        AutomationProperties.HeadingLevel="Level1"
+                        FontSize="11"
+                        FontWeight="SemiBold"
+                        Text="AI 对话"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        x:Name="ChatModelInfo"
+                        AutomationProperties.AutomationId="ChatModelInfo"
+                        FontSize="11"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
-                <ProgressRing
-                    x:Name="ChatBusyRing"
-                    Width="20"
-                    Height="20"
-                    Margin="0,0,4,0"
-                    VerticalAlignment="Center"
-                    AutomationProperties.AutomationId="ChatBusyRing"
-                    AutomationProperties.Name="AI 正在处理"
-                    IsActive="False"
-                    Visibility="Collapsed" />
-                <Button
-                    x:Name="ChatNewSessionButton"
-                    Width="36"
-                    Height="32"
-                    Padding="0"
-                    AutomationProperties.AutomationId="ChatNewSessionButton"
-                    AutomationProperties.Name="新建会话"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Click="OnNewSessionClick"
-                    ToolTipService.ToolTip="新建会话">
-                    <FontIcon FontSize="16" Glyph="&#xF429;" />
-                </Button>
-                <Button
-                    x:Name="ChatConfigureButton"
-                    Width="36"
-                    Height="32"
-                    Padding="0"
-                    AutomationProperties.AutomationId="ChatConfigureButton"
-                    AutomationProperties.Name="配置 AI 服务"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Click="OnConfigureClick"
-                    ToolTipService.ToolTip="配置 AI 服务">
-                    <FontIcon FontSize="16" Glyph="&#xE713;" />
-                </Button>
-            </StackPanel>
-        </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                    <ProgressRing
+                        x:Name="ChatBusyRing"
+                        Width="20"
+                        Height="20"
+                        Margin="0,0,4,0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="ChatBusyRing"
+                        AutomationProperties.Name="AI 正在处理"
+                        IsActive="False"
+                        Visibility="Collapsed" />
+                    <Button
+                        x:Name="ChatNewSessionButton"
+                        Width="36"
+                        Height="32"
+                        Padding="0"
+                        AutomationProperties.AutomationId="ChatNewSessionButton"
+                        AutomationProperties.Name="新建会话"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="OnNewSessionClick"
+                        ToolTipService.ToolTip="新建会话">
+                        <FontIcon FontSize="16" Glyph="&#xF429;" />
+                    </Button>
+                    <Button
+                        x:Name="ChatConfigureButton"
+                        Width="36"
+                        Height="32"
+                        Padding="0"
+                        AutomationProperties.AutomationId="ChatConfigureButton"
+                        AutomationProperties.Name="配置 AI 服务"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="OnConfigureClick"
+                        ToolTipService.ToolTip="配置 AI 服务">
+                        <FontIcon FontSize="16" Glyph="&#xE713;" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
 
         <Grid
             Grid.Row="1"
@@ -246,118 +247,116 @@
                 Severity="Error" />
         </Grid>
 
-        <Grid Grid.Row="2">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+        <Border
+            Grid.Row="2"
+            Style="{StaticResource ChromeFooterBarStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-            <ScrollViewer
-                x:Name="PendingAttachmentsBar"
-                Padding="16,8,16,0"
-                HorizontalScrollBarVisibility="Auto"
-                HorizontalScrollMode="Enabled"
-                VerticalScrollBarVisibility="Disabled"
-                VerticalScrollMode="Disabled"
-                Visibility="Collapsed">
-                <ItemsControl
-                    AutomationProperties.AutomationId="ChatPendingAttachments"
-                    AutomationProperties.Name="待发送图片"
-                    ItemsSource="{x:Bind PendingAttachments}"
-                    ItemTemplate="{StaticResource PendingAttachmentTemplate}">
-                    <ItemsControl.ItemContainerTransitions>
-                        <TransitionCollection>
-                            <AddDeleteThemeTransition />
-                            <RepositionThemeTransition />
-                        </TransitionCollection>
-                    </ItemsControl.ItemContainerTransitions>
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
-            </ScrollViewer>
+                <ScrollViewer
+                    x:Name="PendingAttachmentsBar"
+                    Padding="16,8,16,0"
+                    HorizontalScrollBarVisibility="Auto"
+                    HorizontalScrollMode="Enabled"
+                    VerticalScrollBarVisibility="Disabled"
+                    VerticalScrollMode="Disabled"
+                    Visibility="Collapsed">
+                    <ItemsControl
+                        AutomationProperties.AutomationId="ChatPendingAttachments"
+                        AutomationProperties.Name="待发送图片"
+                        ItemsSource="{x:Bind PendingAttachments}"
+                        ItemTemplate="{StaticResource PendingAttachmentTemplate}">
+                        <ItemsControl.ItemContainerTransitions>
+                            <TransitionCollection>
+                                <AddDeleteThemeTransition />
+                                <RepositionThemeTransition />
+                            </TransitionCollection>
+                        </ItemsControl.ItemContainerTransitions>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </ScrollViewer>
 
-            <TextBox
-                x:Name="ChatInput"
-                Grid.Row="1"
-                MinHeight="52"
-                MaxHeight="160"
-                Margin="0"
-                Padding="16,17,16,3"
-                AcceptsReturn="True"
-                AutomationProperties.AutomationId="ChatInput"
-                AutomationProperties.HelpText="Enter 发送，Shift+Enter 换行"
-                AutomationProperties.Name="与 AI 对话"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderThickness="0"
-                CornerRadius="0"
-                Paste="OnInputPaste"
-                PlaceholderText="与 AI 对话"
-                PreviewKeyDown="OnInputKeyDown"
-                TextCompositionEnded="OnTextCompositionEnded"
-                TextCompositionStarted="OnTextCompositionStarted"
-                TextWrapping="Wrap"
-                VerticalAlignment="Center"
-                VerticalContentAlignment="Center">
-                <TextBox.Resources>
-                    <StaticResource x:Key="TextControlBackground" ResourceKey="CardBackgroundFillColorDefaultBrush" />
-                    <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="CardBackgroundFillColorDefaultBrush" />
-                    <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="CardBackgroundFillColorDefaultBrush" />
-                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
-                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
-                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
-                    <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
-                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                </TextBox.Resources>
-            </TextBox>
+                <TextBox
+                    x:Name="ChatInput"
+                    Grid.Row="1"
+                    MaxHeight="160"
+                    AcceptsReturn="True"
+                    AutomationProperties.AutomationId="ChatInput"
+                    AutomationProperties.HelpText="Enter 发送，Shift+Enter 换行"
+                    AutomationProperties.Name="与 AI 对话"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    Paste="OnInputPaste"
+                    PlaceholderText="与 AI 对话"
+                    PreviewKeyDown="OnInputKeyDown"
+                    Style="{StaticResource ComposerTextBoxStyle}"
+                    TextCompositionEnded="OnTextCompositionEnded"
+                    TextCompositionStarted="OnTextCompositionStarted"
+                    TextWrapping="Wrap">
+                    <TextBox.Resources>
+                        <StaticResource x:Key="TextControlBackground" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+                        <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+                        <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+                        <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                        <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                    </TextBox.Resources>
+                </TextBox>
 
-            <Button
-                x:Name="ChatReplyStatus"
-                Grid.Row="1"
-                MinHeight="52"
-                Padding="16,0"
-                AutomationProperties.AutomationId="ChatReplyStatus"
-                AutomationProperties.Name="停止 AI 回复"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderThickness="0"
-                Click="OnStopReplyClick"
-                CornerRadius="0"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Center"
-                Visibility="Collapsed">
-                <Grid
-                    VerticalAlignment="Center"
-                    ColumnSpacing="10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <ProgressRing
-                        x:Name="ChatReplyStatusRing"
-                        Width="20"
-                        Height="20"
-                        HorizontalAlignment="Left"
+                <Button
+                    x:Name="ChatReplyStatus"
+                    Grid.Row="1"
+                    MinHeight="{StaticResource ComposerControlMinHeight}"
+                    Padding="16,0"
+                    AutomationProperties.AutomationId="ChatReplyStatus"
+                    AutomationProperties.Name="停止 AI 回复"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderThickness="0"
+                    Click="OnStopReplyClick"
+                    CornerRadius="0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Center"
+                    Visibility="Collapsed">
+                    <Grid
                         VerticalAlignment="Center"
-                        IsActive="False" />
-                    <TextBlock
-                        Grid.Column="1"
-                        x:Name="ChatReplyStatusText"
-                        AutomationProperties.AutomationId="ChatReplyStatusText"
-                        AutomationProperties.LiveSetting="Polite"
-                        FontSize="{x:Bind ChatInput.FontSize}"
-                        FontWeight="SemiBold"
-                        Text="AI 正在思考…"
-                        VerticalAlignment="Center"
-                        TextWrapping="NoWrap">
-                        <TextBlock.RenderTransform>
-                            <TranslateTransform Y="-2" />
-                        </TextBlock.RenderTransform>
-                    </TextBlock>
-                </Grid>
-            </Button>
-        </Grid>
+                        ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressRing
+                            x:Name="ChatReplyStatusRing"
+                            Width="20"
+                            Height="20"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            IsActive="False" />
+                        <TextBlock
+                            Grid.Column="1"
+                            x:Name="ChatReplyStatusText"
+                            AutomationProperties.AutomationId="ChatReplyStatusText"
+                            AutomationProperties.LiveSetting="Polite"
+                            FontSize="{x:Bind ChatInput.FontSize}"
+                            FontWeight="SemiBold"
+                            Text="AI 正在思考…"
+                            VerticalAlignment="Center"
+                            TextWrapping="NoWrap">
+                            <TextBlock.RenderTransform>
+                                <TranslateTransform Y="-2" />
+                            </TextBlock.RenderTransform>
+                        </TextBlock>
+                    </Grid>
+                </Button>
+            </Grid>
+        </Border>
     </Grid>
 </Page>

@@ -19,8 +19,12 @@
 - `MainWindow` 使用 `NavigationView` + `Frame`；页面入口由 `ToolCatalog` 生成，
   新增页面不要手工修改 `MainWindow` 的路由表。
 - 主窗口使用系统标题栏，不自绘标题栏或 caption 按钮；导航折叠使用 `NavigationView`
-  自带按钮。不要恢复 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `PreferredTheme`。
+  自带按钮。不要恢复 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `PreferredTheme`；
+  标题栏亮暗只用 DWM immersive dark mode 同步。
 - 窗口背景使用 `MicaBackdrop`。关闭窗口与 `Alt+F4` 隐藏到托盘，真正退出只走托盘菜单。
+- 固定工具栏、状态栏与输入区复用 `ChromeHeaderBarStyle` / `ChromeFooterBarStyle`，
+  与内容区之间保留 1 DIP 主题分隔线；暗色下的分隔线要比固定栏更深一档，
+  滚动内容内部不再增加横线。
 - 页面根容器遵循现有滚动归属：普通工具页由页面级 `ScrollViewer` 滚动，列表内部
   不重复套一层会争抢滚轮的滚动器。
 

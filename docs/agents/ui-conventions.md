@@ -6,9 +6,11 @@
 
 - `MainWindow` 用 `NavigationView` + `Frame` 组成导航壳：左栏是工具列表，底部固定「设置」。
 - 内容路由由 `NavigationViewItem.Tag` 驱动，映射表**由工具目录生成**：`ToolCatalog.Tools` 里 `ShowInNav` 的项进左栏，`MainWindow.BuildNavigation` 据此建 `_routes`。新增有页面的工具 = 在 `ToolCatalog` 加一条 + 写一个页面，**不要改 `MainWindow`**。
-- 主窗口使用**系统标题栏**：不设置 `ExtendsContentIntoTitleBar`、不调用 `SetTitleBar`，也不写 `AppWindowTitleBar.PreferredTheme` / caption 按钮颜色。应用图标与标题交给系统标题栏，导航折叠使用 `NavigationView` 自带按钮。
+- 主窗口使用**系统标题栏**：不设置 `ExtendsContentIntoTitleBar`、不调用 `SetTitleBar`，也不写 `AppWindowTitleBar.PreferredTheme` / caption 按钮颜色。应用图标与标题交给系统标题栏，导航折叠使用 `NavigationView` 自带按钮；标题栏亮暗只通过 DWM immersive dark mode 同步。
 - 不再自绘标题栏和系统 caption 按钮。自定义标题栏与窗口移动/DPI/主题切换组合会触发 `uxtheme → SendMessageW → Microsoft.UI.Xaml` 的原生重入 fail-fast；这条视觉差异不值得用稳定性换。
 - 窗口背景用 `MicaBackdrop`（`Window.SystemBackdrop`）。
+- 固定工具栏、状态栏与输入区通过 `ChromeHeaderBarStyle` / `ChromeFooterBarStyle` 使用 `LayerFillColorDefaultBrush` 和 1 DIP `ChromeDividerBrush`；暗色线色应比固定栏更深，不能使用提亮的白色分隔线。只在固定栏与滚动内容交界处加线，不在卡片之间重复画线。
+- 待办与对话底部输入框复用 `ComposerTextBoxStyle` 和 `ComposerControlMinHeight`，统一高度、字体、水平内边距和边框；两者的底色差异通过页面级背景覆盖，不复制尺寸样式。
 - 关闭按钮与 `Alt+F4` 都通过 `AppWindow.Closing` 隐藏到托盘，不销毁窗口；托盘收起使用 `ShowWindow(SW_MINIMIZE)`，不要依赖 `Closed` 事件做清理。真正退出只走托盘菜单。唤回前调用 `WindowInterop.ClearCaptionButtonHover`，清除系统关闭按钮可能残留的悬停状态。
 
 ## 二、主题与颜色

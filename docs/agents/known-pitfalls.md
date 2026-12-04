@@ -8,6 +8,10 @@
 
 以下涉及自定义 `TitleBar`、`PreferredTheme` 或 caption 颜色的条目是历史上的排查记录，只用于理解旧实现；当前系统标题栏方案不得据此恢复这些调用。
 
+**系统标题栏不会自动跟随 XAML 实际主题**：暗色模式下页面内容变暗而标题栏仍为亮色，是因为 `FrameworkElement.ActualTheme` 不控制 DWM 绘制的非客户区。当前实现由低优先级 UI 队列调用 `WindowInterop.SetTitleBarDarkMode`，设置 `DWMWA_USE_IMMERSIVE_DARK_MODE`，并按上次已应用值做幂等判断。只能使用 DWM 属性；不要恢复 `AppWindowTitleBar.PreferredTheme`、caption 按钮颜色或 `ExtendsContentIntoTitleBar`。
+
+**只广播 `WM_SETTINGCHANGE` 不能覆盖所有应用**：系统亮暗模式变化需要同时广播 `WM_SETTINGCHANGE`（`ImmersiveColorSet`）和 `WM_THEMECHANGED`，并使用同步广播保证字符串指针在接收方处理期间有效。即使如此，任务管理器等仍可能只更新内容区而保留自己的浅色命令栏，Chromium / Electron 应用也可能使用独立主题设置；这是应用自身不响应系统消息，不能通过跨进程改窗口属性解决。
+
 **托盘收起不要隐藏顶层 WinUI 窗口**：`AppWindow.Hide()` / `AppWindow.Show()` 和 `SW_HIDE` 都可能让当前页面触发 `Unloaded`，再次显示时只恢复顶层窗口，不会把整棵 XAML 内容重新挂载；切换、AI 对话等页面会黑屏，随后伴随 `Microsoft.UI.Xaml.dll` 的 `0xC000027B`。本机还实测到 `OverlappedPresenter.Minimize()` 与 `Restore()` 会直接破坏 XAML 内容树，即使用按钮事件排队执行也无效。当前正常路径是：收起前先用 `WindowInterop.IsWindow` 确认句柄有效，在窗口仍处于还原状态时设 `AppWindow.IsShownInSwitchers = false`，再用 CsWin32 `ShowWindow(SW_MINIMIZE)`；唤回时先检查句柄，再设回 `true`，调用 `ShowWindow(SW_SHOWNOACTIVATE)`，最后 `Activate()` 和 `BringToFront()`。2026-11-18 实测反序执行（先最小化、再移除切换器）会让 `AppWindow` 偶发以 `E_INVALIDARG`（`0x80070578`）触发 `Microsoft.UI.Xaml.dll` 的 `0xC000027B`，且异常发生在原生层、`try/catch` 外部也兜不住；因此顺序不能颠倒，两个切换器操作仍要各自包在 `try/catch` 里。不要移动窗口到屏幕外，也不要用 `SW_HIDE`。
 
 **首次 `--tray` 启动不要主动最小化或隐藏窗口**：新创建的 WinUI 窗口本来就是未显示状态；在首次显示前调用 `_windowState.Restore()`、`SW_MINIMIZE` 或 `SW_SHOWMINNOACTIVE` 都可能触发 `Microsoft.UI.Xaml.dll` 的 `0xC000027B`（WER 前置异常为 `E_INVALIDARG`）。`--tray` 启动只标记托盘状态并保留窗口初始隐藏状态；尺寸在用户首次唤出、窗口激活后恢复。只有窗口已经正常显示后，关闭按钮和显示 / 隐藏热键才能走 `SW_MINIMIZE`。

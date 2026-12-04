@@ -40,7 +40,8 @@ public sealed partial class MainWindow : Window
     /// <summary>true 表示正在真正退出（区分「关闭窗口 = 隐藏到托盘」）。</summary>
     private bool _exiting;
     private bool _exitRequested;
-    private bool _trayIconRefreshQueued;
+    private bool _windowThemeRefreshQueued;
+    private bool? _appliedTitleBarDarkMode;
 
     // 主题切换会同步写入注册表并应用壁纸；串行执行，避免快速连点时两个后台任务
     // 同时读取旧主题后重复应用同一目标。
@@ -70,7 +71,7 @@ public sealed partial class MainWindow : Window
             App.Host?.Log.Error($"托盘图标不可用：{_tray.FailureReason}");
         if (Content is FrameworkElement themeRoot)
             themeRoot.ActualThemeChanged += OnRootActualThemeChanged;
-        RefreshTrayIcon();
+        RefreshWindowTheme();
 
         _windowState = new WindowStateStore(this, App.Host?.Config ?? new WithWindows.Core.Config.AppConfig(), () => App.Host?.SaveConfig());
         AppWindow.Changed += OnAppWindowChanged;
@@ -101,29 +102,57 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnRootActualThemeChanged(FrameworkElement sender, object args)
-        => QueueTrayIconRefresh();
+        => QueueWindowThemeRefresh();
 
     /// <summary>
-    /// 托盘图标只依赖 Shell 状态，不再触碰窗口标题栏。仍排到低优先级队列，
-    /// 避免在 ActualThemeChanged / Activated 的回调栈里同步调用 Shell。
+    /// 系统标题栏与托盘图标都要跟随窗口实际主题。排到低优先级队列，
+    /// 避免在 ActualThemeChanged / Activated 的回调栈里同步调用 DWM 或 Shell。
     /// </summary>
-    private void QueueTrayIconRefresh()
+    private void QueueWindowThemeRefresh()
     {
-        if (_trayIconRefreshQueued)
+        if (_windowThemeRefreshQueued)
             return;
 
-        _trayIconRefreshQueued = true;
+        _windowThemeRefreshQueued = true;
         if (!DispatcherQueue.TryEnqueue(
                 Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () =>
                 {
-                    _trayIconRefreshQueued = false;
+                    _windowThemeRefreshQueued = false;
                     if (App.Host is { IsShuttingDown: true })
                         return;
-                    RefreshTrayIcon();
+                    RefreshWindowTheme();
                 }))
         {
-            _trayIconRefreshQueued = false;
+            _windowThemeRefreshQueued = false;
+        }
+    }
+
+    private void RefreshWindowTheme()
+    {
+        RefreshTitleBarTheme();
+        RefreshTrayIcon();
+    }
+
+    /// <summary>
+    /// 只设置系统非客户区的亮暗属性，保持原生标题栏和 caption 按钮绘制。
+    /// 按实际应用值做幂等判断，避免主题事件重复驱动 DWM 主题切换。
+    /// </summary>
+    private void RefreshTitleBarTheme()
+    {
+        if (App.Host is { IsShuttingDown: true })
+            return;
+
+        bool dark = ResolveWindowTheme() == ElementTheme.Dark;
+        if (_appliedTitleBarDarkMode == dark)
+            return;
+
+        bool? previous = _appliedTitleBarDarkMode;
+        _appliedTitleBarDarkMode = dark;
+        if (!Core.Interop.WindowInterop.SetTitleBarDarkMode(Hwnd, dark))
+        {
+            _appliedTitleBarDarkMode = previous;
+            LogLifecycle($"标题栏主题同步失败：{(dark ? "暗色" : "亮色")}");
         }
     }
 
@@ -162,7 +191,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        QueueTrayIconRefresh();
+        QueueWindowThemeRefresh();
 
         // 不直接操作可能已经失效的页面；先等待，仍然未挂载时重启进程恢复。
         ScheduleShowRecovery(
@@ -632,7 +661,7 @@ public sealed partial class MainWindow : Window
             {
                 host.Log.Info(
                     $"托盘主题动作：{result.Message}；系统应用耗时 {stopwatch.ElapsedMilliseconds} ms");
-                DispatcherQueue.TryEnqueue(RefreshTrayIcon);
+                DispatcherQueue.TryEnqueue(RefreshWindowTheme);
             }
         }
         catch (Exception ex)

@@ -102,44 +102,39 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid
-            x:Name="TodoToolbar"
+        <Border
             Grid.Row="2"
-            MinHeight="48"
-            Padding="16,4"
-            AutomationProperties.AutomationId="TodoToolbar"
-            Background="{ThemeResource LayerFillColorDefaultBrush}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+            MinHeight="{StaticResource ComposerControlMinHeight}"
+            Style="{StaticResource ChromeFooterBarStyle}">
+            <Grid
+                x:Name="TodoToolbar"
+                AutomationProperties.AutomationId="TodoToolbar">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-            <TextBox
-                x:Name="NewTodoInput"
-                MinHeight="32"
-                Padding="0,10,0,2"
-                VerticalContentAlignment="Center"
-                AutomationProperties.AutomationId="TodoNewInput"
-                AutomationProperties.Name="待办标题"
-                Background="Transparent"
-                BorderThickness="0"
-                FontSize="14"
-                PlaceholderText="添加待办"
-                PreviewKeyDown="OnNewInputKeyDown"
-                TextCompositionEnded="OnTextCompositionEnded"
-                TextCompositionStarted="OnTextCompositionStarted"
-                UseSystemFocusVisuals="False">
-                <TextBox.Resources>
-                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
-                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
-                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
-                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
-                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
-                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
-                    <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
-                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                </TextBox.Resources>
-            </TextBox>
-        </Grid>
+                <TextBox
+                    x:Name="NewTodoInput"
+                    AutomationProperties.AutomationId="TodoNewInput"
+                    AutomationProperties.Name="待办标题"
+                    PlaceholderText="添加待办"
+                    PreviewKeyDown="OnNewInputKeyDown"
+                    Style="{StaticResource ComposerTextBoxStyle}"
+                    TextCompositionEnded="OnTextCompositionEnded"
+                    TextCompositionStarted="OnTextCompositionStarted">
+                    <TextBox.Resources>
+                        <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                        <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                    </TextBox.Resources>
+                </TextBox>
+            </Grid>
+        </Border>
 
         <InfoBar
             x:Name="TodoReminderBar"

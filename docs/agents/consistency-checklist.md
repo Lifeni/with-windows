@@ -25,7 +25,9 @@
 | 托盘图标样式 | `AppConfig.TrayConfig`、`AppIcon.ResolveTray`、`TrayHost.ApplyIconStyle` | `SettingsPage`、`Assets/tray-lightning-thin-*.ico`、界面基线、`docs/agents/interop-and-platform.md` | 默认值不是细线闪电，闪电图标不随亮暗主题换色，字形额外留白，或资源未随 `Assets\**` 发布 |
 | 托盘收起与唤回 | `MainWindow.xaml.cs` 的 `HideToTray` / `ShowWindow` | `docs/agents/known-pitfalls.md`、`CHANGELOG.md` | 写成“先最小化、再移除切换器”，或删掉 `IsWindow` 与异常隔离 |
 | 退出流程 | `MainWindow` 的 `RequestExitFromTray` / `ExitApplicationAsync`、`TrayHost` 的 `MenuFlyout.Closed` | `docs/agents/known-pitfalls.md`、`docs/agents/winui3-hard-rules.md`、`CHANGELOG.md` | 在菜单 `Click` 回调内释放托盘，退出失败后重置 `_exitRequested`，或重新调用 `Application.Exit()` |
-| 窗口标题栏 | `MainWindow.xaml` 的系统标题栏与 `NavigationView` 内置折叠按钮 | `docs/agents/known-pitfalls.md`、`docs/agents/winui3-hard-rules.md`、`CHANGELOG.md` | 重新加入 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `PreferredTheme` / 手写 caption 颜色，回到窗口移动和主题切换的原生 fail-fast 路径 |
+| 窗口标题栏 | `MainWindow.xaml` 的系统标题栏、`MainWindow` 的 DWM 亮暗同步与 `NavigationView` 内置折叠按钮 | `docs/agents/known-pitfalls.md`、`docs/agents/winui3-hard-rules.md`、`CHANGELOG.md` | 重新加入 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `PreferredTheme` / 手写 caption 颜色，或标题栏亮暗没有跟随实际主题 |
+| 固定栏分隔线 | `App.xaml` 的 `ChromeHeaderBarStyle` / `ChromeFooterBarStyle` 与各页固定栏 | `docs/agents/ui-baseline.md`、`docs/agents/ui-conventions.md` | 各页硬编码不同颜色或粗细，或在滚动内容、卡片之间滥加横线 |
+| 底部输入框 | `App.xaml` 的 `ComposerTextBoxStyle` / `ComposerControlMinHeight` | 待办页、对话页、界面基线 | 两个输入框各自硬编码高度、字体或内边距，发送状态按钮切换时布局跳动 |
 | 界面行为 | 当前 XAML 与 code-behind | `docs/agents/ui-baseline.md`、`CHANGELOG.md` | 把应用内遮罩写成原生轻触关闭，或沿用已删除的关闭方式 |
 | UI Automation 标识 | `AutomationProperties.AutomationId` 与代码赋值 | `docs/agents/ui-baseline.md` | 控件改名后基线仍保留旧 ID |
 | 无障碍名称与状态 | XAML/代码中的 `AutomationProperties` 与运行时 UIA 树 | `docs/agents/ui-design-reference.md`、`docs/agents/ui-baseline.md` | 图标按钮无 Name、输入框/列表无明确名称、重复行操作缺少对象名、动态状态没有 LiveSetting |
@@ -93,7 +95,8 @@ rg -n "AutomationProperties.AutomationId|AutomationId =" src/WithWindows.App
 - 普通收起路径必须先用 `WindowInterop.IsWindow` 校验句柄，再在窗口仍处于还原状态时设置 `AppWindow.IsShownInSwitchers = false`，之后才调用 `WindowInterop.Minimize`；唤回路径也要先校验句柄再恢复切换器状态，两处切换器操作必须有异常隔离；
 - 托盘收起回归至少重复“关闭到托盘 → 再次启动唤回”三轮，日志顺序应为“从切换器移除 → 最小化 → 完成”，进程始终可响应；
 - 托盘“退出”必须等 `MenuFlyout.Closed` 后再排队执行：日志应先出现“托盘：请求退出”，随后依次出现退出开始、后台停止、窗口状态保存、托盘释放与“即将结束进程”；清理任一步失败仍须结束进程，不能把 `_exitRequested` / `_exiting` 回滚；真实鼠标点击后进程消失，且 `CrashDumps` 与 Application Error 日志没有新增记录；
-- 主窗口必须保持系统标题栏；托盘图标刷新可以使用低优先级 `DispatcherQueue`，但不得再调用 `AppWindowTitleBar` 或手写 caption 颜色。回归路径为连续移动/缩放窗口、切换亮暗主题 3 次并恢复，进程持续响应且没有新增 `0xC000027B` / `0x80070578`；
+- 主窗口必须保持系统标题栏；标题栏亮暗由 DWM `DWMWA_USE_IMMERSIVE_DARK_MODE` 同步，托盘图标刷新可以使用低优先级 `DispatcherQueue`，但不得调用 `AppWindowTitleBar` 或手写 caption 颜色。回归路径为连续移动/缩放窗口、切换亮暗主题 3 次并恢复，进程持续响应且没有新增 `0xC000027B` / `0x80070578`；
+- 记事工具栏底部、记事状态栏顶部、待办输入区顶部、对话标题栏底部与输入区顶部、脚本标题栏底部各保留 1 DIP `ChromeDividerBrush`；暗色线色必须比固定栏更深，滚动内容内部的卡片之间不再加线；
 - 设置页“默认打开窗口”选项仍与 `WindowDefaultPage` 和导航项对应；
 - 导航名与设置项名允许不同，但必须明确来源，例如导航为“对话”、设置项为“AI 对话”；
 - `README.md` 六张页面截图保持三张浅色、三张深色；截图清单与主题分配和 `docs/agents/ui-baseline.md` 一致。
@@ -135,7 +138,7 @@ rg -n "AppsUseLightTheme|SystemUsesLightTheme|WM_SETTINGCHANGE|WallpaperStore|wa
 - 内容区内边距必须保持左侧 52 DIP、右侧 16 DIP：左侧等于 Expander 默认 16 DIP、20 DIP 图标与 16 DIP 图标间距之和，右侧等于 Expander 默认内容边距；内容区与组标题同宽，不得再增加左右外边距；
 - `SwitchGroupExpanderStyle` 只允许设置 `Background`、`BorderBrush`、`BorderThickness`、`CornerRadius`、`Padding` 和对齐属性；禁止设置 `ControlTemplate`，禁止使用 `Expander.Tag` 承载交互控件，禁止修改模板内部元素的高度；
 - 两个分组使用内置 `Expander` 默认模板；折叠内容由原生模板负责，父级 `SwitchGroupsHost` 必须使用原生 `RepositionThemeTransition` 让兄弟分组平滑跟随，不得出现手写 Expander 高度 `Storyboard`、`Clip` 或模板内部元素修改。快速连续展开、收起至少 8 轮，并在分组展开与收起两种状态下各点击一次自动切换开关后，进程仍能响应且不崩溃；
-- 切换 Windows 亮暗主题后，系统标题栏由 Windows 自动换色；应用不得再写 `PreferredTheme` 或 caption 按钮颜色。窗口仍保留 `MicaBackdrop`；
+- 切换 Windows 亮暗主题后，系统标题栏必须通过 DWM immersive dark mode 跟随；主题切换必须同时广播 `WM_SETTINGCHANGE` 与 `WM_THEMECHANGED`，应用不得写 `PreferredTheme` 或 caption 按钮颜色。窗口仍保留 `MicaBackdrop`；
 - 主题动作同时切换应用与系统界面，配置了壁纸时使用 `%APPDATA%\WithWindows\wallpapers\` 内的副本，缺失时保留当前壁纸；应用壁纸时只替换图片，不得覆写 `WallpaperStyle` / `TileWallpaper`，以保留用户当前的契合度与平铺位置；拨动自动切换开关只重新布防，不得仅因开关变化重复应用主题和壁纸；
 - 自动切换的启动对账、开关布防与定时应用必须在后台线程执行；`ThemeSwitchHost.Start()` / `RefreshSchedule()` 不得在 UI 线程同步写注册表或调用 `SystemParametersInfo`，否则启用开关或启动应用时主窗口会短暂无响应；
 - 托盘一级“切换”下只有显示与主题两个动作，二级文案始终是下一次目标的四个汉字，点击执行循环而不是跳到固定目标；

@@ -12,4 +12,7 @@ internal static class Win32Constants
     /// <summary>系统设置变化消息。</summary>
     internal const uint WM_SETTINGCHANGE = 0x001A;
 
+    /// <summary>系统主题或视觉样式变化消息。</summary>
+    internal const uint WM_THEMECHANGED = 0x031A;
+
 }

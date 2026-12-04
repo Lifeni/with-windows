@@ -25,10 +25,11 @@ winapp ui screenshot -a WithWindows
 
 ## 窗口与导航
 
-- 顶层标题栏：系统标题栏；不使用 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `AppWindowTitleBar.PreferredTheme`，也不自绘 caption 按钮。
+- 顶层标题栏：系统标题栏；不使用 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `AppWindowTitleBar.PreferredTheme`，也不自绘 caption 按钮。亮暗由 DWM `DWMWA_USE_IMMERSIVE_DARK_MODE` 同步。
 - 导航折叠：`NavigationView` 内置的 pane toggle 按钮；页面内容从系统标题栏下方开始。
 - 主导航：`MainNavView`
 - 页面入口：`NavItemNotepad`、`NavItemTodo`、`NavItemAi_chat`、`NavItemScheduled`、`NavItemDisplay`、`SettingsItem`
+- 固定栏分隔线：记事工具栏底部与状态栏顶部、待办输入区顶部、对话标题栏底部与输入区顶部、脚本标题栏底部，各使用 1 DIP `ChromeDividerBrush`；亮色为浅黑线，暗色使用比固定栏更深一档的黑色线，滚动内容内部的卡片之间不加分隔线。
 - 关闭窗口和 `Alt+F4` 隐藏到托盘，真正退出只走托盘菜单。
 
 ## 页面宽度
@@ -50,7 +51,7 @@ winapp ui screenshot -a WithWindows
 - 状态栏：`NotepadStatusCaret`、`NotepadStatusCount`、`NotepadWrap`、`NotepadStatusZoom`
 - 查找替换：`FindPanel`、`FindBox`、`ReplaceBox`、`FindNextButton`、`FindPrevButton`、`ReplaceButton`、`ReplaceAllButton`
 
-编辑区和顶部工具栏均为透明背景，切换页面后编辑器自动获得焦点。
+编辑区保持透明背景；顶部工具栏与底部状态栏使用 `LayerFillColorDefaultBrush`，工具栏底边和状态栏顶边各有一条 1 DIP 分隔线。切换页面后编辑器自动获得焦点。
 
 ## 待办
 
@@ -61,7 +62,7 @@ winapp ui screenshot -a WithWindows
 - 行操作：`TodoComplete_*`、`TodoReminder_*`、`TodoDelete_*`
 - 提醒对话框：`TodoReminderDate`、`TodoReminderTime`、`TodoReminderValidation`
 
-待办输入栏位于页面底部且高度为 48 DIP。输入框保持透明背景、透明边框且不显示焦点边框；按 `Enter` 添加，不显示发送按钮。
+待办输入栏位于页面底部，顶边有一条 1 DIP 分隔线。输入框复用 `ComposerTextBoxStyle`，高度与对话输入框一致为 52 DIP；输入框保持透明背景、透明边框且不显示焦点边框；按 `Enter` 添加，不显示发送按钮。
 
 提醒对话框直接显示日期与时间选择器，不使用“启用提醒”开关；已有提醒通过次级按钮移除，两个选择器高度均为 40 DIP。
 
@@ -74,7 +75,9 @@ winapp ui screenshot -a WithWindows
 - 发送状态与停止按钮：`ChatReplyStatus`、`ChatReplyStatusText`
 - AI 脚本提案：`ChatScriptProposalDialog`、`ChatScriptProposalSummary`、`ChatScriptProposalPreview`
 
-空状态使用与待办页一致的 42 DIP 字体图标和说明文字。输入栏使用主题填充色和透明边框，单行文字垂直居中。`Enter` 发送，`Shift+Enter` 换行，输入法组合期间不发送。发送期间输入栏暂时替换为发送状态按钮，显示进度环和“AI 正在思考…” / “AI 正在回复…”，可按 `Esc` 或点击其所在状态条停止，完成或停止后恢复输入栏。用户明确要求创建脚本时，模型只能调用 `propose_csharp_script` 生成草案；应用校验脚本与计划后显示预览，用户确认后才写入脚本存储，不会自动运行、覆盖或删除已有脚本。
+空状态使用与待办页一致的 42 DIP 字体图标和说明文字。输入框复用 `ComposerTextBoxStyle`，高度为 52 DIP，使用主题填充色和透明边框，单行文字垂直居中；发送状态按钮使用同一高度。`Enter` 发送，`Shift+Enter` 换行，输入法组合期间不发送。发送期间输入框暂时替换为发送状态按钮，显示进度环和“AI 正在思考…” / “AI 正在回复…”，可按 `Esc` 或点击其所在状态条停止，完成或停止后恢复输入栏。用户明确要求创建脚本时，模型只能调用 `propose_csharp_script` 生成草案；应用校验脚本与计划后显示预览，用户确认后才写入脚本存储，不会自动运行、覆盖或删除已有脚本。
+
+对话标题栏底边和底部输入区顶边各有一条 1 DIP 分隔线；存在待发送图片时，分隔线位于整个输入区顶部，不夹在图片与输入框之间。
 
 AI 对话页使用 `NavigationCacheMode=Required`。切换到其他工具页时请求不取消，页面实例、流式内容和发送状态继续保留；关闭主窗口隐藏到托盘时同样继续生成。后台完成的脚本提案只暂存草案，返回 AI 页后再显示确认对话框；只有应用真正退出时才取消进行中的请求。
 

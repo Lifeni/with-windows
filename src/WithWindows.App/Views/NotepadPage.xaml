@@ -4,21 +4,41 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Page.Resources>
-        <!--
-            注意：编辑器那组 TextControl* 覆盖**不能放在页面级**——那样连查找面板里的 TextBox
-            聚焦时背景也会变成透明、与面板糊在一起（实际踩过）。它们放在下面 RichEditBox 自己的 Resources 里。
-        -->
-        <!-- 「自动换行」用纯文字样式：去掉 ToggleButton 勾选态的实心填充与边框 -->
-        <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="Transparent" />
-        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="Transparent" />
-        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="Transparent" />
-        <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="Transparent" />
-        <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="Transparent" />
-        <!-- 勾选态前景必须一起覆盖：模板在 Checked 状态把文字设成「强调色上的文字」
-             （浅色主题为白、深色主题为黑），背景透明时会变成白字压白底 / 黑字压深灰 -->
-        <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="AccentTextFillColorPrimaryBrush" />
-        <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="AccentTextFillColorSecondaryBrush" />
-        <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="AccentTextFillColorTertiaryBrush" />
+        <ResourceDictionary>
+            <!--
+                勾选态前景必须一起覆盖：模板在 Checked 状态把文字设成「强调色上的文字」。
+                这里按主题分别提供与 AccentTextFillColor* 相同的色阶，避免从暗色切到亮色后
+                StaticResource 仍保留旧主题的浅蓝，导致白底上文字发灰。
+            -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="{ThemeResource SystemAccentColorDark2}" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="{ThemeResource SystemAccentColorDark3}" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="{ThemeResource SystemAccentColorDark1}" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="{ThemeResource SystemAccentColorLight3}" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="{ThemeResource SystemAccentColorLight3}" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="{ThemeResource SystemAccentColorLight2}" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!--
+                注意：编辑器那组 TextControl* 覆盖**不能放在页面级**——那样连查找面板里的 TextBox
+                聚焦时背景也会变成透明、与面板糊在一起（实际踩过）。它们放在下面 RichEditBox 自己的 Resources 里。
+            -->
+            <!-- 「自动换行」用纯文字样式：去掉 ToggleButton 勾选态的实心填充与边框 -->
+            <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="Transparent" />
+            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="Transparent" />
+            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="Transparent" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="Transparent" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="Transparent" />
+        </ResourceDictionary>
     </Page.Resources>
 
     <Grid>
@@ -39,62 +59,64 @@
             加粗 / 斜体 / 下划线由编辑器原生快捷键提供。
             不用 CommandBar：它的命令容器有 68 DIP 的固定最小宽度，压不下去。
         -->
-        <Grid
-            x:Name="NotepadToolbar"
+        <Border
             Grid.Row="0"
-            Padding="16,8"
-            AutomationProperties.AutomationId="NotepadToolbar"
-            Background="{ThemeResource LayerFillColorDefaultBrush}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+            Style="{StaticResource ChromeHeaderBarStyle}">
+            <Grid
+                x:Name="NotepadToolbar"
+                Padding="16,8"
+                AutomationProperties.AutomationId="NotepadToolbar">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-            <TextBlock
-                x:Name="ClockText"
-                Grid.Column="0"
-                VerticalAlignment="Center"
-                AutomationProperties.AutomationId="NotepadClock"
-                FontSize="18"
-                FontWeight="SemiBold" />
+                <TextBlock
+                    x:Name="ClockText"
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="NotepadClock"
+                    FontSize="18"
+                    FontWeight="SemiBold" />
 
-            <!-- 实用按钮右对齐：查找替换 / 另存为 -->
-            <StackPanel
-                Grid.Column="2"
-                Orientation="Horizontal"
-                HorizontalAlignment="Right"
-                Spacing="2"
-                VerticalAlignment="Center">
+                <!-- 实用按钮右对齐：查找替换 / 另存为 -->
+                <StackPanel
+                    Grid.Column="2"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="2"
+                    VerticalAlignment="Center">
 
-                <!-- 查找替换 -->
-                <Button
-                    Width="36"
-                    Height="32"
-                    Padding="0"
-                    AutomationProperties.AutomationId="NotepadFind"
-                    AutomationProperties.Name="查找替换"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Click="OnFindClick"
-                    ToolTipService.ToolTip="查找替换">
-                    <FontIcon FontSize="16" Glyph="&#xE721;" />
-                </Button>
+                    <!-- 查找替换 -->
+                    <Button
+                        Width="36"
+                        Height="32"
+                        Padding="0"
+                        AutomationProperties.AutomationId="NotepadFind"
+                        AutomationProperties.Name="查找替换"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="OnFindClick"
+                        ToolTipService.ToolTip="查找替换">
+                        <FontIcon FontSize="16" Glyph="&#xE721;" />
+                    </Button>
 
-                <Button
-                    Width="36"
-                    Height="32"
-                    Padding="0"
-                    AutomationProperties.AutomationId="NotepadSave"
-                    AutomationProperties.Name="另存为"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Click="OnSaveAsClick"
-                    ToolTipService.ToolTip="另存为">
-                    <FontIcon FontSize="16" Glyph="&#xE74E;" />
-                </Button>
-            </StackPanel>
-        </Grid>
+                    <Button
+                        Width="36"
+                        Height="32"
+                        Padding="0"
+                        AutomationProperties.AutomationId="NotepadSave"
+                        AutomationProperties.Name="另存为"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="OnSaveAsClick"
+                        ToolTipService.ToolTip="另存为">
+                        <FontIcon FontSize="16" Glyph="&#xE74E;" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
 
         <!-- 编辑区占满整页 -->
         <RichEditBox
@@ -284,69 +306,71 @@
         </Border>
 
         <!-- 底部状态栏：行列 / 字符数 / 缩放 -->
-        <Grid
+        <Border
             Grid.Row="2"
-            Padding="16,6"
-            Background="{ThemeResource LayerFillColorDefaultBrush}"
-            ColumnSpacing="16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+            Style="{StaticResource ChromeFooterBarStyle}">
+            <Grid
+                Padding="16,6"
+                ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-            <TextBlock
-                x:Name="StatusCaret"
-                Grid.Column="0"
-                VerticalAlignment="Center"
-                AutomationProperties.AutomationId="NotepadStatusCaret"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{StaticResource CaptionTextBlockStyle}" />
+                <TextBlock
+                    x:Name="StatusCaret"
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="NotepadStatusCaret"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}" />
 
-            <TextBlock
-                x:Name="StatusCount"
-                Grid.Column="1"
-                VerticalAlignment="Center"
-                AutomationProperties.AutomationId="NotepadStatusCount"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{StaticResource CaptionTextBlockStyle}" />
+                <TextBlock
+                    x:Name="StatusCount"
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="NotepadStatusCount"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}" />
 
-            <!-- 自动换行：状态栏里的文字开关，勾选时前面显示对勾 -->
-            <ToggleButton
-                x:Name="WrapToggle"
-                Grid.Column="2"
-                Margin="16,0,0,0"
-                Padding="6,2"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Center"
-                AutomationProperties.AutomationId="NotepadWrap"
-                AutomationProperties.Name="自动换行"
-                Background="Transparent"
-                BorderThickness="0"
-                Checked="OnWrapToggled"
-                FontSize="12"
-                IsChecked="True"
-                Unchecked="OnWrapToggled">
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                    <!-- 未开启时保留占位（透明而不是折叠），否则文字会左右跳 -->
-                    <FontIcon
-                        x:Name="WrapCheck"
-                        FontSize="12"
-                        Glyph="&#xE73E;"
-                        VerticalAlignment="Center" />
-                    <TextBlock Text="自动换行" VerticalAlignment="Center" />
-                </StackPanel>
-            </ToggleButton>
+                <!-- 自动换行：状态栏里的文字开关，勾选时前面显示对勾 -->
+                <ToggleButton
+                    x:Name="WrapToggle"
+                    Grid.Column="2"
+                    Margin="16,0,0,0"
+                    Padding="6,2"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="NotepadWrap"
+                    AutomationProperties.Name="自动换行"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Checked="OnWrapToggled"
+                    FontSize="12"
+                    IsChecked="True"
+                    Unchecked="OnWrapToggled">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <!-- 未开启时保留占位（透明而不是折叠），否则文字会左右跳 -->
+                        <FontIcon
+                            x:Name="WrapCheck"
+                            FontSize="12"
+                            Glyph="&#xE73E;"
+                            VerticalAlignment="Center" />
+                        <TextBlock Text="自动换行" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ToggleButton>
 
-            <TextBlock
-                x:Name="StatusZoom"
-                Grid.Column="3"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                AutomationProperties.AutomationId="NotepadStatusZoom"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{StaticResource CaptionTextBlockStyle}" />
-        </Grid>
+                <TextBlock
+                    x:Name="StatusZoom"
+                    Grid.Column="3"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="NotepadStatusZoom"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}" />
+            </Grid>
+        </Border>
     </Grid>
 </Page>
