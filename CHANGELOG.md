@@ -1,5 +1,22 @@
 # 更新日志
 
+## [v0.12.0] - 2026-12-04
+
+### 修复
+- 修复长时间运行、系统亮暗主题变化或窗口移动时，自定义标题栏进入 `Microsoft.UI.Xaml.dll` 原生重入链并以 `0xC000027B` / `0x80070578` 白屏闪退的问题；主窗口改用系统标题栏，移除自定义标题栏和 `AppWindowTitleBar` 调用
+- 日志文件被 WER、资源监视器等诊断工具短暂读取时改用共享读写打开，避免 Logger 静默降级为丢弃输出，便于后续定位原生崩溃
+- 修复主题切换广播 `WM_SETTINGCHANGE` 被误判为时间/时区变化，导致脚本调度器反复重新布防的问题
+
+### 新增
+- 设置页「关于」新增“开源与第三方组件”入口，可离线查看随应用分发的 .NET Runtime、Windows App SDK、WinUIEx、Markdig、Roslyn、WebView2 SDK Loader 等组件及完整许可文本
+
+### 文档
+- 扩充第三方组件声明，区分开源组件、Microsoft 二进制组件以及不随应用分发的构建与测试依赖
+
+### 变更
+- 抽出 `CardSurfaceStyle` / `CardExpanderStyle`，设置页「关于」、卡片行、脚本运行记录和第三方许可弹窗复用同一套 1 DIP 卡片描边与圆角，避免重复实现叠出粗边框
+- 主窗口改用系统标题栏，移除 `ExtendsContentIntoTitleBar`、`SetTitleBar`、`AppWindowTitleBar.PreferredTheme` 和手写 caption 按钮颜色；导航折叠交给 `NavigationView` 内置按钮，避免自定义标题栏在窗口移动 / 主题变化链路触发原生 fail-fast
+
 ## [v0.11.1] - 2026-11-21
 
 ### 修复

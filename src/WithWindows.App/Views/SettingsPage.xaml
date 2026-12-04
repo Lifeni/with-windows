@@ -98,14 +98,9 @@
 
             <!-- 关于：参考 WinUI Gallery 的写法——折叠成一项，展开后每个条目一行 -->
             <Expander
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Stretch"
                 AutomationProperties.AutomationId="AboutExpander"
                 AutomationProperties.Name="关于"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="6"
+                Style="{StaticResource CardExpanderStyle}"
                 IsExpanded="True">
                 <Expander.Header>
                     <!--
@@ -148,16 +143,21 @@
                     再加左侧 36 DIP 补足 20 DIP 图标与 16 DIP 图标间距，合计 52 DIP。
                     右侧不再叠加，保留原生 16 DIP，与展开箭头右缘对齐。
                 -->
-                <StackPanel Margin="36,4,0,12" Spacing="12">
+                <StackPanel Margin="36,20,0,24" Spacing="12">
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="120" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="版本" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Text="版本"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock
                             x:Name="VersionText"
                             Grid.Column="1"
+                            VerticalAlignment="Center"
                             AutomationProperties.AutomationId="AboutVersion" />
                     </Grid>
 
@@ -166,10 +166,15 @@
                             <ColumnDefinition Width="120" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="构建日期" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Text="构建日期"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock
                             x:Name="BuildDateText"
                             Grid.Column="1"
+                            VerticalAlignment="Center"
                             AutomationProperties.AutomationId="AboutBuildDate" />
                     </Grid>
 
@@ -178,13 +183,39 @@
                             <ColumnDefinition Width="120" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="GitHub 仓库" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Text="GitHub 仓库"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <HyperlinkButton
                             Grid.Column="1"
                             Padding="0"
+                            VerticalAlignment="Center"
                             AutomationProperties.AutomationId="AboutRepository"
                             Click="OnOpenRepositoryClick"
                             Content="github.com/Lifeni/with-windows" />
+                    </Grid>
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Text="开源与第三方组件"
+                            TextWrapping="Wrap"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <HyperlinkButton
+                            Grid.Column="1"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="AboutOpenSourceNotices"
+                            AutomationProperties.Name="查看开源与第三方组件"
+                            Click="OnOpenThirdPartyNoticesClick"
+                            Content="查看声明" />
                     </Grid>
 
                 </StackPanel>

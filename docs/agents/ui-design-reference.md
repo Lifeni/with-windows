@@ -18,8 +18,8 @@
 
 - `MainWindow` 使用 `NavigationView` + `Frame`；页面入口由 `ToolCatalog` 生成，
   新增页面不要手工修改 `MainWindow` 的路由表。
-- 标题栏使用内置 `TitleBar`，保留系统 caption 按钮；标题栏主题与托盘图标刷新必须
-  避开激活回调栈，按 `winui3-hard-rules.md` 的低优先级队列方式处理。
+- 主窗口使用系统标题栏，不自绘标题栏或 caption 按钮；导航折叠使用 `NavigationView`
+  自带按钮。不要恢复 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `PreferredTheme`。
 - 窗口背景使用 `MicaBackdrop`。关闭窗口与 `Alt+F4` 隐藏到托盘，真正退出只走托盘菜单。
 - 页面根容器遵循现有滚动归属：普通工具页由页面级 `ScrollViewer` 滚动，列表内部
   不重复套一层会争抢滚轮的滚动器。

@@ -55,6 +55,11 @@ jobs:
         if: steps.version.outputs.need_release == 'true'
         run: dotnet publish src/WithWindows.App/WithWindows.App.csproj -c Release -o dist -p:Platform=x64 -p:SelfContained=true -p:PublishSingleFile=true
 
+      - name: 校验第三方许可文本
+        if: steps.version.outputs.need_release == 'true'
+        shell: pwsh
+        run: pwsh scripts/prepare-third-party-notices.ps1 -Destination dist/Assets/Notices/Licenses -Check
+
       - name: 安装 Inno Setup
         if: steps.version.outputs.need_release == 'true'
         run: choco install innosetup --no-progress -y

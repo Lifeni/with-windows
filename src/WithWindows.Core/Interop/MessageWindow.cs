@@ -77,12 +77,24 @@ internal sealed class MessageWindow : IDisposable
         }
         else if (LiveWindows.TryGetValue(HandleKey(hWnd), out MessageWindow? timeWindow)
             && (msg == Win32Constants.WM_TIMECHANGE
-                || msg == Win32Constants.WM_SETTINGCHANGE))
+                || (msg == Win32Constants.WM_SETTINGCHANGE
+                    && IsTimeZoneSetting(lParam))))
         {
             timeWindow?._onSystemTimeChanged?.Invoke();
         }
 
         return PInvoke.DefWindowProc(hWnd, msg, wParam, lParam);
+    }
+
+    private static bool IsTimeZoneSetting(LPARAM lParam)
+    {
+        if (lParam.Value == 0)
+            return false;
+
+        string? setting = Marshal.PtrToStringUni(lParam.Value);
+        return setting is not null
+            && (string.Equals(setting, "TimeZone", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(setting, "intl", StringComparison.OrdinalIgnoreCase));
     }
 
     public void Dispose()

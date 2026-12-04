@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WithWindows.Core.App;
 using WithWindows.Core.Config;
+using WithWindows.Controls;
 using WithWindows.Services;
 
 namespace WithWindows.Views;
@@ -127,6 +128,21 @@ public sealed partial class SettingsPage : Page
 
     private void OnOpenRepositoryClick(object sender, RoutedEventArgs e)
         => OpenUrl("https://github.com/Lifeni/with-windows");
+
+    private async void OnOpenThirdPartyNoticesClick(object sender, RoutedEventArgs e)
+    {
+        if (XamlRoot is null)
+            return;
+
+        try
+        {
+            await ThirdPartyNoticesDialog.ShowAsync(XamlRoot);
+        }
+        catch (Exception ex)
+        {
+            Host?.Log.Error($"打开开源与第三方组件失败：{ex.Message}");
+        }
+    }
 
     /// <summary>用系统默认浏览器打开网址。</summary>
     private static void OpenUrl(string url)

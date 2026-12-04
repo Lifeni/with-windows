@@ -30,6 +30,10 @@ jobs:
           $size = (Get-Item dist-check/WithWindows.exe).Length / 1MB
           Write-Host "单文件 exe 大小: $([math]::Round($size, 1)) MB"
 
+      - name: 校验第三方许可文本
+        shell: pwsh
+        run: pwsh scripts/prepare-third-party-notices.ps1 -Destination dist-check/Assets/Notices/Licenses -Check
+
       - name: 安装 Inno Setup
         run: choco install innosetup --no-progress -y
 

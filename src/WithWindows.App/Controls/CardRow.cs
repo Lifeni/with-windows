@@ -51,10 +51,7 @@ public sealed class CardRow : UserControl
 
         _cardBorder = new Border
         {
-            CornerRadius = new CornerRadius(6),
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
-            BorderThickness = new Thickness(1),
+            Style = (Style)Application.Current.Resources["CardSurfaceStyle"],
             Child = _root,
         };
         Content = _cardBorder;

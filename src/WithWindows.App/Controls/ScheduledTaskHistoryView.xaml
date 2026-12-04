@@ -9,17 +9,12 @@
             <Expander
                 AutomationProperties.AutomationId="{x:Bind AutomationId}"
                 AutomationProperties.Name="{x:Bind HeaderText}"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
                 Collapsed="OnRunExpanderCollapsed"
-                CornerRadius="6"
                 Expanding="OnRunExpanderExpanding"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Stretch"
                 IsExpanded="False"
                 Loaded="OnRunExpanderLoaded"
                 Padding="14,6,14,14"
+                Style="{StaticResource CardExpanderStyle}"
                 Tag="{x:Bind}"
                 Unloaded="OnRunExpanderUnloaded">
                 <Expander.Header>

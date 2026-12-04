@@ -4,6 +4,10 @@
 
 ## 窗口与 XAML
 
+**不要恢复自定义标题栏（2026-12-04 结构决策）**：主窗口现在使用系统标题栏。`ExtendsContentIntoTitleBar` + `SetTitleBar` + `AppWindowTitleBar.PreferredTheme` / 手写 caption 颜色曾在空闲、主题切换和窗口移动链路中反复触发 `Microsoft.UI.Xaml.dll` 的 `0xC000027B`（WER 内层 `0x80070578`），转储栈包含 `CWindowChrome::UpdateBridgeWindowSizePosition`、`InputNonClientPointerSourceWinRT::RunMoveSizeLoop` 和 `uxtheme`。不要再为了标题栏视觉把这条路径加回来；页面内容和 Mica 背景继续保留。
+
+以下涉及自定义 `TitleBar`、`PreferredTheme` 或 caption 颜色的条目是历史上的排查记录，只用于理解旧实现；当前系统标题栏方案不得据此恢复这些调用。
+
 **托盘收起不要隐藏顶层 WinUI 窗口**：`AppWindow.Hide()` / `AppWindow.Show()` 和 `SW_HIDE` 都可能让当前页面触发 `Unloaded`，再次显示时只恢复顶层窗口，不会把整棵 XAML 内容重新挂载；切换、AI 对话等页面会黑屏，随后伴随 `Microsoft.UI.Xaml.dll` 的 `0xC000027B`。本机还实测到 `OverlappedPresenter.Minimize()` 与 `Restore()` 会直接破坏 XAML 内容树，即使用按钮事件排队执行也无效。当前正常路径是：收起前先用 `WindowInterop.IsWindow` 确认句柄有效，在窗口仍处于还原状态时设 `AppWindow.IsShownInSwitchers = false`，再用 CsWin32 `ShowWindow(SW_MINIMIZE)`；唤回时先检查句柄，再设回 `true`，调用 `ShowWindow(SW_SHOWNOACTIVATE)`，最后 `Activate()` 和 `BringToFront()`。2026-11-18 实测反序执行（先最小化、再移除切换器）会让 `AppWindow` 偶发以 `E_INVALIDARG`（`0x80070578`）触发 `Microsoft.UI.Xaml.dll` 的 `0xC000027B`，且异常发生在原生层、`try/catch` 外部也兜不住；因此顺序不能颠倒，两个切换器操作仍要各自包在 `try/catch` 里。不要移动窗口到屏幕外，也不要用 `SW_HIDE`。
 
 **首次 `--tray` 启动不要主动最小化或隐藏窗口**：新创建的 WinUI 窗口本来就是未显示状态；在首次显示前调用 `_windowState.Restore()`、`SW_MINIMIZE` 或 `SW_SHOWMINNOACTIVE` 都可能触发 `Microsoft.UI.Xaml.dll` 的 `0xC000027B`（WER 前置异常为 `E_INVALIDARG`）。`--tray` 启动只标记托盘状态并保留窗口初始隐藏状态；尺寸在用户首次唤出、窗口激活后恢复。只有窗口已经正常显示后，关闭按钮和显示 / 隐藏热键才能走 `SW_MINIMIZE`。
@@ -20,6 +24,8 @@
 
 `PreferredTheme` 会再次驱动 caption 主题切换，只应在构造窗口和 `ActualThemeChanged` 时设置；普通窗口重新激活时只重刷四个按钮前景色，不要重复写 `PreferredTheme`，否则会把激活路径重新带回 `uxtheme` 重入。
 
+2026-12-04 又从 1.5 小时运行后的 WER 转储复现了同一路径：`ActualThemeChanged → QueueWindowThemeRefresh → PreferredTheme` 可能再次驱动主题变化，即使已经排到低优先级队列，仍会形成多次 `uxtheme → SendMessageW → XAML` 重入。仅合并排队请求不够，必须按“上次已应用的 caption 主题”和“上次已应用的按钮主题”做幂等判断：主题未变化时 `ApplyTitleBarTheme` 直接返回，不重复写 `PreferredTheme` 或按钮颜色。回归时临时切换系统亮暗主题 3 次并恢复，进程必须持续存活且没有新的 `0xC000027B` 转储。
+
 **UI Automation `InvokePattern` 不适合关闭按钮生命周期回归**：对未激活窗口直接 invoke 导航或关闭按钮，可能产生真实鼠标不会触发的 `Unloaded`。回归黑屏时必须先切换到目标窗口，再用 `winapp ui click` 执行鼠标路径；不要用截图黑屏反推生产用户操作必然失败。
 
 **`ContentDialog` 内部滚动器默认禁用垂直滚动**：WinUI 默认模板的 `ContentScrollViewer` 是 `VerticalScrollBarVisibility="Disabled"`，高表单在矮窗口里会被直接裁切。业务 `Content` 必须再包一层 `ScrollViewer`，按 `XamlRoot.Size.Height` 设置 `MaxHeight`，并订阅 `XamlRoot.Changed` 处理对话框打开期间的窗口缩放。错误提示应放在滚动区外，否则用户停留在表单顶部提交时看不到校验结果。
@@ -31,6 +37,8 @@
 **`AppWindow.PreferredMinimum*` 属性不存在**：最小尺寸在 `OverlappedPresenter` 上，用 `PreferredMinimumWidth` / `PreferredMinimumHeight`。
 
 **`App.UnhandledException` 只能兜底托管异常**：原生崩溃（XAML 层）不经过它，只能靠事件日志排查。
+
+**`WM_SETTINGCHANGE` 不是系统时间变化的同义词**：主题切换广播的 `WM_SETTINGCHANGE` 也会进入隐藏消息窗口。若把整个 `WM_SETTINGCHANGE` 当成时钟/时区变化，会让脚本调度器在每次亮暗主题切换时重复重新布防。只响应 `WM_TIMECHANGE`，以及 `lParam` 明确为 `TimeZone` / `intl` 的 `WM_SETTINGCHANGE`。
 
 **没有 XAML 设计器**：这不是缺陷而是优点——所有界面都是纯文本，可读、可改、可 diff。UI 改动必须写成可 review 的 XAML diff。
 
@@ -71,6 +79,8 @@
 ## 生命周期与日志
 
 **`Logger` 生命周期等于应用**：由 `App` 持有实例字段，热键回调会跨 `OnLaunched` 使用，禁止用局部 `using` 释放（曾导致崩溃）。
+
+**日志文件不能独占打开**：WER、资源监视器或诊断工具可能短暂读取 `log.txt`；若用默认共享模式打开失败，`Logger` 会降级为丢弃全部日志，真正崩溃看起来就像“没有日志”。当前使用 `FileShare.ReadWrite | FileShare.Delete` 追加写入，保证诊断期间仍能留下关键记录。
 
 **单实例互斥体必须由 `App` 字段持有到进程退出**：写成 `OnLaunched` 里的局部 `using` 会让第二个实例在常驻期间照样起来。
 

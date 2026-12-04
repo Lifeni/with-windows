@@ -23,7 +23,7 @@
     <!-- 单文件发布时 WASDK 强制要求开启 MSIX 工具链（已知坑） -->
     <EnableMsixTooling Condition="'$(PublishSingleFile)' == 'true'">true</EnableMsixTooling>
     <EnableMsixTooling Condition="'$(PublishSingleFile)' != 'true'">false</EnableMsixTooling>
-    <Version>0.11.1</Version>
+    <Version>0.12.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -68,6 +68,23 @@
       SourceFiles="@(AssetsToPublish)"
       DestinationFolder="$(PublishDir)Assets\%(RecursiveDir)"
       SkipUnchangedFiles="true" />
+  </Target>
+
+  <!--
+    第三方许可原文不全部入库：.NET、Windows App SDK、WebView2 与 Roslyn 的
+    官方原文从 NuGet 包复制到输出目录；静态 MIT / BSD 文本随 Assets 复制。
+    这样设置页离线查看、便携包和安装器都使用同一份文件，也不会把包缓存路径写死到源码里。
+  -->
+  <Target Name="PrepareThirdPartyNoticeTexts"
+          AfterTargets="Build"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\prepare-third-party-notices.ps1&quot; -Destination &quot;$(OutDir)Assets\Notices\Licenses&quot;" />
+  </Target>
+
+  <Target Name="PrepareThirdPartyNoticeTextsForPublish"
+          AfterTargets="CopyAssetsToPublish"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\prepare-third-party-notices.ps1&quot; -Destination &quot;$(PublishDir)Assets\Notices\Licenses&quot; -Check" />
   </Target>
 
   <!--

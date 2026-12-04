@@ -36,6 +36,23 @@ public class LoggerTests : IDisposable
     }
 
     [Fact]
+    public void Open_可由其他只读句柄同时打开()
+    {
+        string path = Path.Combine(_dir, "log.txt");
+        using (var reader = new FileStream(
+            path,
+            FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,
+            FileShare.ReadWrite | FileShare.Delete))
+        {
+            using var logger = Logger.Open(_dir);
+            logger.Info("共享日志");
+        }
+
+        Assert.Contains("共享日志", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void Null_不抛异常()
     {
         Logger.Null.Info("丢弃");

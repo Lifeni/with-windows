@@ -17,7 +17,14 @@ public sealed class Logger : IDisposable
             Directory.CreateDirectory(dataDir);
             string path = Path.Combine(dataDir, "log.txt");
             Rotate(path);
-            var writer = new StreamWriter(path, append: true) { AutoFlush = true };
+            // 允许 WER、资源监视器和另一个诊断进程同时读取，避免日志文件被短暂占用时
+            // 整个 Logger 降级为 Null，导致真正的启动/崩溃原因没有被记录下来。
+            var stream = new FileStream(
+                path,
+                FileMode.Append,
+                FileAccess.Write,
+                FileShare.ReadWrite | FileShare.Delete);
+            var writer = new StreamWriter(stream) { AutoFlush = true };
             return new Logger(writer);
         }
         catch (IOException)

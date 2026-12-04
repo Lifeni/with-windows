@@ -1,26 +1,71 @@
 With Windows - Third-Party Notices
 ==================================
 
-Microsoft.CodeAnalysis.CSharp.Scripting 5.9.0
-------------------------------------------------
-Copyright (c) .NET Foundation and Contributors.
+本文件说明随 With Windows 分发的第三方组件及其许可边界，不构成法律意见。
 
-This component is distributed under the MIT License:
+With Windows 原创部分采用 MIT License，Copyright (c) 2026 With Windows contributors。
+第三方组件不自动按 With Windows 的 MIT License 再许可，各自适用其随附许可证。
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+运行时组件
+----------
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. .NET Runtime 10
+   License: MIT
+   Copyright (c) .NET Foundation and Contributors
+   https://dotnet.microsoft.com/
+   完整许可：Assets\Notices\Licenses\dotnet-LICENSE.txt
+   第三方声明：Assets\Notices\Licenses\dotnet-THIRD-PARTY-NOTICES.txt
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. WinUIEx 2.9.3
+   License: MIT
+   Copyright (c) Morten Nielsen
+   https://dotmorten.github.io/WinUIEx
+   完整许可：Assets\Notices\Licenses\winuiex-LICENSE.txt
+
+3. Markdig 1.4.0
+   License: BSD-2-Clause
+   Copyright (c) Alexandre Mutel
+   https://xoofx.github.io/markdig
+   完整许可：Assets\Notices\Licenses\markdig-LICENSE.txt
+
+4. Microsoft.CodeAnalysis.* 5.9.0
+   License: MIT
+   Copyright (c) Microsoft Corporation
+   https://github.com/dotnet/roslyn
+   完整许可：Assets\Notices\Licenses\roslyn-LICENSE.txt
+   第三方声明：Assets\Notices\Licenses\roslyn-THIRD-PARTY-NOTICES.rtf
+
+5. Microsoft WebView2 SDK Loader 1.0.3719.77
+   License: BSD-3-Clause
+   Copyright (c) Microsoft Corporation
+   https://aka.ms/webview
+   完整许可：Assets\Notices\Licenses\webview2-LICENSE.txt
+   WebView2 Runtime 由系统或 Microsoft Edge 安装提供，不随本应用分发。
+
+Microsoft 组件
+--------------
+
+6. Windows App SDK 2.6.4
+   License: Microsoft Software License Terms
+   Copyright (c) Microsoft Corporation
+   https://github.com/microsoft/WindowsAppSDK
+   完整许可：Assets\Notices\Licenses\windows-app-sdk-license.txt
+   NuGet 二进制包适用其随附的 Microsoft Software License Terms；上游源码仓库的
+   开源许可不替代该二进制包许可。
+
+构建与测试依赖
+--------------
+
+以下组件只用于开发构建或测试，不随应用分发：
+
+- Microsoft.Windows.CsWin32（MIT）
+- Microsoft.Windows.SDK.BuildTools（Microsoft SDK 构建工具）
+- Microsoft.NET.Test.Sdk（MIT）
+- xunit、xunit.runner.visualstudio（Apache-2.0）
+
+许可文本的生成与校验
+--------------------
+
+运行时许可原文由 scripts\prepare-third-party-notices.ps1 在构建时从 NuGet 包缓存
+复制到输出目录的 Assets\Notices\Licenses；便携包和安装器随应用一起分发这些文件。
+设置页“关于 → 开源与第三方组件”可离线查看本文件和各项许可原文。

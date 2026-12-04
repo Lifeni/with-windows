@@ -96,31 +96,13 @@ UWP 有 ASTA 重入保护，WinUI 3 用的是标准 STA，**没有**这层保护
 
 XAML 绑定路径错误是静默失败——界面空白且没有任何异常。改完绑定必须实际启动并观察，或直接用 `x:Bind`（编译期检查）。
 
-### 自定义标题栏必须同时处理内容扩展与系统 chrome
+### 主窗口使用系统标题栏，不要恢复自定义标题栏
 
-如果使用内置 `TitleBar` 控件，只在 XAML 里放控件是不够的，窗口会同时显示系统标题栏和自定义标题栏（两条栏）。必须在 code-behind 里补：
+主窗口的稳定基线是**标准系统标题栏**：`MainWindow.xaml` 不再放 `TitleBar` 控件，code-behind 不设置 `ExtendsContentIntoTitleBar`、不调用 `SetTitleBar`，也不写 `AppWindowTitleBar.PreferredTheme` 或 caption 按钮颜色。导航折叠使用 `NavigationView` 内置按钮。
 
-```csharp
-ExtendsContentIntoTitleBar = true;
-SetTitleBar(AppTitleBar);
-AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-```
+2026-12-04 的 WER 转储显示，自定义标题栏在窗口移动/DPI/主题变化组合下会进入 `CWindowChrome::UpdateBridgeWindowSizePosition → InputNonClientPointerSource::RunMoveSizeLoop → uxtheme` 的原生重入链，最终以 `0x80070578` 触发 `Microsoft.UI.Xaml.dll` 的 `0xC000027B`。继续在 `PreferredTheme`、按钮颜色或 `SetTitleBar` 上打补丁无法覆盖移动链路；不要再把这条路径加回来。
 
-本项目使用内置 `TitleBar`，只接管图标、标题与折叠导航；最小化、最大化 / 还原和关闭按钮交给系统 caption 区域。不要调用 `SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false)`，那会重新变成自绘窗口按钮并丢失系统图标尺寸和关闭按钮的红色悬停背景：
-
-```csharp
-ExtendsContentIntoTitleBar = true;
-SetTitleBar(AppTitleBar);
-AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-```
-
-系统亮暗主题变化时，`AppWindowTitleBar.PreferredTheme` 只负责 caption 背景，不会保证窗口非前台时重算按钮字形。必须在 `ApplyTitleBarTheme()` 中同时设置 `ButtonForegroundColor`、`ButtonHoverForegroundColor`、`ButtonPressedForegroundColor` 与 `ButtonInactiveForegroundColor`，并在主题变化及窗口重新激活后通过低优先级 `DispatcherQueue` 排队刷新一次。不要把标题栏主题和托盘图标刷新直接写在 `Activated` / `ActualThemeChanged` 回调栈内：系统会在这里重入 `uxtheme` 消息，实测可导致 `0xC000027B` / `0x80070578`。普通重新激活只刷新按钮前景色；仅在构造窗口和实际亮暗主题变化时写 `PreferredTheme`，避免激活路径再次触发 caption 主题重入。
-
-系统关闭按钮与 `Alt+F4` 在 `AppWindow.Closing` 中取消关闭，并排队执行与托盘相同的 `HideToTray()`；不要在该回调栈内直接切换 presenter。真正退出只走托盘菜单：退出项点击只记录请求并让菜单关闭，在 `MenuFlyout.Closed` 后再排一轮 UI 队列调用 `ExitApplicationAsync()`；完成 `ShutdownAsync` 与分阶段清理后用 `Environment.Exit` 结束进程，不要在菜单 `Click` 回调内释放 `TrayHost` 或调用 `Application.Exit()`。
-
-从托盘唤回时先发送 `WM_NCMOUSEMOVE` / `HTNOWHERE` 清除 caption 悬停状态。WinUI 在关闭按钮点击并立即收起窗口时可能收不到 pointer-exited，导致再次显示后关闭按钮仍为红色（WindowsAppSDK / WinUI issue 12232）；这个规避对标准标题栏无副作用。
-
-另外 `TitleBar.IconSource` 用 `.ico` 而不是 `.png`——PNG 在标题栏里会渲染成透明棋盘格。
+窗口仍使用 `MicaBackdrop`，系统关闭按钮与 `Alt+F4` 仍通过 `AppWindow.Closing` 隐藏到托盘；真正退出只走托盘菜单。从托盘唤回时保留 `ClearCaptionButtonHover`，该清理对标准标题栏无副作用。
 
 ### 不要自定义 `Expander` 的模板或操作模板内部元素
 

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -41,8 +40,7 @@ public sealed partial class MainWindow : Window
     /// <summary>true 表示正在真正退出（区分「关闭窗口 = 隐藏到托盘」）。</summary>
     private bool _exiting;
     private bool _exitRequested;
-    private bool _windowThemeRefreshQueued;
-    private bool _windowThemeRefreshIncludesCaptionTheme;
+    private bool _trayIconRefreshQueued;
 
     // 主题切换会同步写入注册表并应用壁纸；串行执行，避免快速连点时两个后台任务
     // 同时读取旧主题后重复应用同一目标。
@@ -53,12 +51,6 @@ public sealed partial class MainWindow : Window
     public MainWindow(string? initialRouteTag = null)
     {
         InitializeComponent();
-
-        // WinUI TitleBar 只管布局，窗口按钮由系统 caption 区域绘制与交互。
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
-        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        ApplyTitleBarTheme(includeCaptionTheme: true);
 
         if (AppIcon.Exists)
             AppWindow.SetIcon(AppIcon.Preferred);
@@ -73,7 +65,7 @@ public sealed partial class MainWindow : Window
         // 关闭（X 或热键）= 隐藏到托盘，不销毁窗口。
         // Window.Closed 在 WinUI 3 里不可取消，必须用 AppWindow.Closing（AppWindowClosingEventArgs.Cancel）。
         AppWindow.Closing += OnAppWindowClosing;
-        _tray = new TrayHost(this, ResolveTitleBarTheme() == ElementTheme.Dark);
+        _tray = new TrayHost(this, ResolveWindowTheme() == ElementTheme.Dark);
         if (!_tray.IsAvailable)
             App.Host?.Log.Error($"托盘图标不可用：{_tray.FailureReason}");
         if (Content is FrameworkElement themeRoot)
@@ -106,45 +98,32 @@ public sealed partial class MainWindow : Window
     {
         Activated -= OnFirstActivated;
         _windowState.Restore();
-        QueueWindowThemeRefresh();
     }
 
     private void OnRootActualThemeChanged(FrameworkElement sender, object args)
-    {
-        QueueWindowThemeRefresh(includeCaptionTheme: true);
-    }
+        => QueueTrayIconRefresh();
 
     /// <summary>
-    /// 标题栏与托盘图标都依赖系统非客户区 / Shell 状态。直接写在 Activated 或
-    /// ActualThemeChanged 回调里，会让 uxtheme 的 SendMessage 与 WinUI Input
-    /// 重入；低优先级排到下一轮消息循环，并合并同一轮内的多次请求。
+    /// 托盘图标只依赖 Shell 状态，不再触碰窗口标题栏。仍排到低优先级队列，
+    /// 避免在 ActualThemeChanged / Activated 的回调栈里同步调用 Shell。
     /// </summary>
-    private void QueueWindowThemeRefresh()
-        => QueueWindowThemeRefresh(includeCaptionTheme: false);
-
-    private void QueueWindowThemeRefresh(bool includeCaptionTheme)
+    private void QueueTrayIconRefresh()
     {
-        _windowThemeRefreshIncludesCaptionTheme |= includeCaptionTheme;
-        if (_windowThemeRefreshQueued)
+        if (_trayIconRefreshQueued)
             return;
 
-        _windowThemeRefreshQueued = true;
+        _trayIconRefreshQueued = true;
         if (!DispatcherQueue.TryEnqueue(
                 Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () =>
                 {
-                    bool refreshCaptionTheme = _windowThemeRefreshIncludesCaptionTheme;
-                    _windowThemeRefreshQueued = false;
-                    _windowThemeRefreshIncludesCaptionTheme = false;
+                    _trayIconRefreshQueued = false;
                     if (App.Host is { IsShuttingDown: true })
                         return;
-
-                    ApplyTitleBarTheme(refreshCaptionTheme);
                     RefreshTrayIcon();
                 }))
         {
-            _windowThemeRefreshQueued = false;
-            _windowThemeRefreshIncludesCaptionTheme = false;
+            _trayIconRefreshQueued = false;
         }
     }
 
@@ -156,47 +135,10 @@ public sealed partial class MainWindow : Window
 
         _tray.ApplyIconStyle(
             host.Config.Tray.IconStyle,
-            ResolveTitleBarTheme() == ElementTheme.Dark);
+            ResolveWindowTheme() == ElementTheme.Dark);
     }
 
-    /// <summary>
-    /// 系统亮暗主题变化后，WinUI 内容会自动换色，但窗口按钮仍由系统 caption
-    /// 区域绘制。PreferredTheme 只负责 caption 背景；窗口非前台时系统不会重算
-    /// 按钮字形，必须显式同步前景色，并在重新激活时再刷新一次。扩展内容到
-    /// 标题栏时按钮背景保持透明，露出 Mica。
-    /// </summary>
-    private void ApplyTitleBarTheme(bool includeCaptionTheme)
-    {
-        IntPtr hwnd = Hwnd;
-        if (!Core.Interop.WindowInterop.IsWindow(hwnd)
-            || !AppWindowTitleBar.IsCustomizationSupported())
-        {
-            return;
-        }
-
-        ElementTheme theme = ResolveTitleBarTheme();
-        AppWindowTitleBar titleBar = AppWindow.TitleBar;
-        if (includeCaptionTheme)
-        {
-            titleBar.PreferredTheme = theme switch
-            {
-                ElementTheme.Dark => TitleBarTheme.Dark,
-                ElementTheme.Light => TitleBarTheme.Light,
-                _ => TitleBarTheme.UseDefaultAppMode,
-            };
-        }
-
-        titleBar.ButtonBackgroundColor = Colors.Transparent;
-        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
-
-        Windows.UI.Color foreground = CaptionButtonForeground(theme);
-        titleBar.ButtonForegroundColor = foreground;
-        titleBar.ButtonHoverForegroundColor = foreground;
-        titleBar.ButtonPressedForegroundColor = foreground;
-        titleBar.ButtonInactiveForegroundColor = CaptionButtonInactiveForeground();
-    }
-
-    private ElementTheme ResolveTitleBarTheme()
+    private ElementTheme ResolveWindowTheme()
     {
         if (Content is FrameworkElement root
             && root.ActualTheme != ElementTheme.Default)
@@ -209,14 +151,6 @@ public sealed partial class MainWindow : Window
             : ElementTheme.Light;
     }
 
-    private static Windows.UI.Color CaptionButtonForeground(ElementTheme theme)
-        => theme == ElementTheme.Dark
-            ? Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)
-            : Windows.UI.Color.FromArgb(0xFF, 0x00, 0x00, 0x00);
-
-    private static Windows.UI.Color CaptionButtonInactiveForeground()
-        => Windows.UI.Color.FromArgb(0xFF, 0x99, 0x99, 0x99);
-
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
     {
         LogLifecycle($"主窗口 Activated：{args.WindowActivationState}");
@@ -228,9 +162,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // 主题可能在窗口非前台时切换；DWM 只刷新 caption 背景，
-        // 不会重算按钮字形，激活后再同步一次。必须避开激活消息栈。
-        QueueWindowThemeRefresh();
+        QueueTrayIconRefresh();
 
         // 不直接操作可能已经失效的页面；先等待，仍然未挂载时重启进程恢复。
         ScheduleShowRecovery(
@@ -284,9 +216,6 @@ public sealed partial class MainWindow : Window
         // 设置页固定在左栏底部（NavigationView 的特殊设置项）
         _routes[SettingsPage.RouteTag] = typeof(SettingsPage);
     }
-
-    private void OnPaneToggleClick(object sender, RoutedEventArgs e)
-        => NavView.IsPaneOpen = !NavView.IsPaneOpen;
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {

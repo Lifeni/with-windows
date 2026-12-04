@@ -25,8 +25,8 @@ winapp ui screenshot -a WithWindows
 
 ## 窗口与导航
 
-- 顶层标题栏：`AppTitleBar`、`PaneToggleButton`
-- 最小化、最大化 / 还原、关闭按钮使用系统 caption；亮暗主题变化或在失焦状态切换主题后，按钮前景色必须与当前主题一致，重新激活时再次同步。
+- 顶层标题栏：系统标题栏；不使用 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `AppWindowTitleBar.PreferredTheme`，也不自绘 caption 按钮。
+- 导航折叠：`NavigationView` 内置的 pane toggle 按钮；页面内容从系统标题栏下方开始。
 - 主导航：`MainNavView`
 - 页面入口：`NavItemNotepad`、`NavItemTodo`、`NavItemAi_chat`、`NavItemScheduled`、`NavItemDisplay`、`SettingsItem`
 - 关闭窗口和 `Alt+F4` 隐藏到托盘，真正退出只走托盘菜单。
@@ -96,7 +96,12 @@ AI 对话页使用 `NavigationCacheMode=Required`。切换到其他工具页时�
 
 - 切换：`SwitchTitle`、`DisplaySwitchGroup`、`DisplayGroupSubtitle`、`ThemeSwitchGroup`、`ThemeGroupSubtitle`、`DisplayModesTitle`、`DisplayModesHint`、`ModeCheckBox_*`、`ThemeScheduleToggle`、`ThemeScheduleInfo`、`ThemeWallpaperTitle`、`ThemeWallpaperReset`、`ThemeLightWallpaperName`、`ThemeLightWallpaperButton`、`ThemeDarkWallpaperName`、`ThemeDarkWallpaperButton`、`ThemeWallpaperInfo`
 - 设置：`AutoStartToggle`、`DefaultWindowPageComboBox`（记事 / 待办 / AI 对话）、`HotkeyBox_notepad`、`TrayIconStyleCard`、`TrayIconStyleComboBox`（细线闪电 / 黄色图标）
-- 关于：`AboutExpander`、`AboutVersion`、`AboutBuildDate`、`AboutRepository`
+- 关于：`AboutExpander`、`AboutVersion`、`AboutBuildDate`、`AboutRepository`、`AboutOpenSourceNotices`
+- 开源许可：`ThirdPartyNoticesDialog`、`ThirdPartyNoticesScroll`、`ThirdPartyNotice_<id>`、`ThirdPartyNoticeText_<id>`、`ThirdPartyNoticesFullTextButton`、`ThirdPartyNoticesFullText`
+
+“关于”内容区使用上下 20 / 24 DIP 内边距；版本、构建日期、GitHub 仓库、开源与第三方组件四行保持控件自然高度，统一 12 DIP 间距，文本和链接垂直居中。不要通过增加每行 `MinHeight` 来撑高内容区，额外留白应放在内容容器的上下内边距。
+
+“开源与第三方组件”从「关于」内打开，首层按“本应用 / 开源组件 / Microsoft 组件”分组，默认只显示组件名称、版本和许可证摘要；摘要行使用 12 DIP 次级文字，右侧下拉箭头表示可展开，不显示“点击查看许可”等重复提示。组件卡片使用 1 DIP 单线边框，右侧保留与滚动条分离的留白。展开组件后才读取 `Assets\Notices\Licenses` 中的离线许可原文；许可正文使用可选择的 `TextBlock` 和独立滚动区，不在卡片内再套一层文本框边框。底部“查看完整第三方声明”展开 `Assets\THIRD_PARTY_NOTICES.txt`。Windows App SDK 使用随 NuGet 包分发的 Microsoft Software License Terms，不归入开源组件分组。
 
 切换页只保留两个内置 `Expander` 作为唯一一层折叠，默认展开；标题与内容分别是原生模板的两层卡片表面。“显示切换”标题下的副标题显示当前显示拓扑；“主题切换”标题下的副标题显示当前亮暗主题与自动切换状态，定位不可用时显示默认时间范围。标题使用 `CardBackgroundFillColorDefaultBrush`，内容使用 `CardBackgroundFillColorSecondaryBrush`，两层之间保留原生 1 DIP 接缝；不要在外面再套统一卡片或补一层同色背景。显示组内只有候选模式，主题组内只有主题壁纸，均不再提供快捷键行或手动时间选择器。展开后的内容位于透明内容区，`SettingsCardStyle` 只负责内边距，不绘制第三层卡片：左侧 52 DIP 与组标题图标后的文字对齐，右侧 16 DIP 与展开箭头右缘对齐，也与设置页「关于」折叠内容一致；两个分组之间间距 12 DIP；`SwitchGroupsHost` 使用原生 `RepositionThemeTransition` 让兄弟分组平滑跟随，不得手写 Expander 高度动画或套裁切宿主。没有嵌套第二层 `Expander`，也没有第二层小标题或整块大卡片。没有引入 `CommunityToolkit.WinUI.Controls.SettingsControls` 的 `SettingsExpander`，项目依赖白名单未包含该包。
 

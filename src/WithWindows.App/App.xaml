@@ -20,6 +20,27 @@
 
             <!-- 与卡片行右侧 16 DIP 内边距对齐，避免展开箭头贴边。 -->
             <Thickness x:Key="ExpanderChevronMargin">20,0,16,0</Thickness>
+
+            <!--
+                设置卡片与折叠卡片共用的表面。只在这里维护底色、1 DIP 描边和圆角，
+                页面与对话框不要再各自复制一套 Border / Expander 外观。
+            -->
+            <Style x:Key="CardSurfaceStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+            </Style>
+
+            <Style x:Key="CardExpanderStyle" TargetType="Expander">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
