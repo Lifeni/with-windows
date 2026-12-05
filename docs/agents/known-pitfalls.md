@@ -34,6 +34,8 @@
 
 **`ContentDialog` 内部滚动器默认禁用垂直滚动**：WinUI 默认模板的 `ContentScrollViewer` 是 `VerticalScrollBarVisibility="Disabled"`，高表单在矮窗口里会被直接裁切。业务 `Content` 必须再包一层 `ScrollViewer`，按 `XamlRoot.Size.Height` 设置 `MaxHeight`，并订阅 `XamlRoot.Changed` 处理对话框打开期间的窗口缩放。错误提示应放在滚动区外，否则用户停留在表单顶部提交时看不到校验结果。
 
+**托盘 `MenuFlyout` 的行高会跟随最后一次输入设备**：WinUI 默认模板通过 `PaddingSizeStates` 在鼠标 / 键盘间距（约 32 DIP）与触摸间距（约 40 DIP）之间切换，程序化弹出时如果输入设备仍是 `None`，会回退到触摸间距（官方 issue `microsoft/microsoft-ui-xaml#7374`，标记为不计划修改）。WinUIEx 的托盘菜单由独立隐藏窗口在 Shell `WM_CONTEXTMENU` 回调里程序化打开，最容易触发。应用级或菜单项级覆盖 `MenuFlyoutItemThemePadding` / `MenuFlyoutItemThemePaddingNarrow` 实测无效，因为默认模板直接解析内部静态资源；必须使用 `App.xaml` 的 `TrayMenuFlyoutItemStyle` / `TrayMenuFlyoutSubItemStyle`，并由 `TrayHost.ApplyTrayMenuStyles` 递归应用到一级和二级菜单。该入口只对精确的 `MenuFlyoutItem` 套用普通项模板；`ToggleMenuFlyoutItem`、`RadioMenuFlyoutItem` 和 `SplitMenuFlyoutItem` 需要各自的状态部件，不能复用普通模板，新增时必须补专用样式和分派。固定模板同时移除了原生触摸间距，触控输入也会使用约 31 DIP；若后续要求托盘支持触控，应另做固定约 40 DIP 的完整模板，而不是重新按输入设备切换。回归时连续打开两次一级菜单并展开“切换”，各项内部 `Padding` 应始终为 `11,4,11,5`，`ActualHeight` 不应在 `31.33` 与 `39.33` DIP 之间跳动。
+
 **窗口子类化与 WinUI 3 消息泵冲突**：`SetWindowSubclass` 或自绘 `WM_GETMINMAXINFO` 会导致原生崩溃（`0xc000027b`）。已两次验证，一律改用官方 API。
 
 **`DisplayArea.FindAll()` 在窗口打开时可能抛 `InvalidCastException`**：调用处必须 `try/catch`，失败时视为可见、不阻塞窗口打开。

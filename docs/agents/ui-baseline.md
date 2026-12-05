@@ -31,6 +31,7 @@ winapp ui screenshot -a WithWindows
 - 页面入口：`NavItemNotepad`、`NavItemTodo`、`NavItemAi_chat`、`NavItemScheduled`、`NavItemDisplay`、`SettingsItem`
 - 固定栏分隔线：记事工具栏底部与状态栏顶部、待办输入区顶部、对话标题栏底部与输入区顶部、脚本标题栏底部，各使用 1 DIP `ChromeDividerBrush`；亮色为浅黑线，暗色使用比固定栏更深一档的黑色线，滚动内容内部的卡片之间不加分隔线。
 - 关闭窗口和 `Alt+F4` 隐藏到托盘，真正退出只走托盘菜单。
+- 托盘右键菜单一级与二级项使用固定鼠标密度（约 31 DIP），不随最后一次输入设备在鼠标与触摸间距之间跳动；`TrayItem...` 与 `TraySwitchMenu` 自动化 ID 保持不变。
 
 ## 页面宽度
 

@@ -28,6 +28,7 @@
 | 窗口标题栏 | `MainWindow.xaml` 的系统标题栏、`MainWindow` 的 DWM 亮暗同步与 `NavigationView` 内置折叠按钮 | `docs/agents/known-pitfalls.md`、`docs/agents/winui3-hard-rules.md`、`CHANGELOG.md` | 重新加入 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `PreferredTheme` / 手写 caption 颜色，或标题栏亮暗没有跟随实际主题 |
 | 固定栏分隔线 | `App.xaml` 的 `ChromeHeaderBarStyle` / `ChromeFooterBarStyle` 与各页固定栏 | `docs/agents/ui-baseline.md`、`docs/agents/ui-conventions.md` | 各页硬编码不同颜色或粗细，或在滚动内容、卡片之间滥加横线 |
 | 底部输入框 | `App.xaml` 的 `ComposerTextBoxStyle` / `ComposerControlMinHeight` | 待办页、对话页、界面基线 | 两个输入框各自硬编码高度、字体或内边距，发送状态按钮切换时布局跳动 |
+| 托盘菜单行高 | `App.xaml` 的 `TrayMenuFlyoutItemStyle` / `TrayMenuFlyoutSubItemStyle` 与 `TrayHost.ApplyTrayMenuStyles` | `docs/agents/known-pitfalls.md`、界面基线 | 删除专用样式、改回默认 `MenuFlyout` 模板，或新增托盘项未经过统一样式入口 |
 | 界面行为 | 当前 XAML 与 code-behind | `docs/agents/ui-baseline.md`、`CHANGELOG.md` | 把应用内遮罩写成原生轻触关闭，或沿用已删除的关闭方式 |
 | UI Automation 标识 | `AutomationProperties.AutomationId` 与代码赋值 | `docs/agents/ui-baseline.md` | 控件改名后基线仍保留旧 ID |
 | 无障碍名称与状态 | XAML/代码中的 `AutomationProperties` 与运行时 UIA 树 | `docs/agents/ui-design-reference.md`、`docs/agents/ui-baseline.md` | 图标按钮无 Name、输入框/列表无明确名称、重复行操作缺少对象名、动态状态没有 LiveSetting |
@@ -94,6 +95,7 @@ rg -n "AutomationProperties.AutomationId|AutomationId =" src/WithWindows.App
 - 关闭方式、默认展开状态、动画、输入行为等描述与当前 code-behind 一致；
 - 普通收起路径必须先用 `WindowInterop.IsWindow` 校验句柄，再在窗口仍处于还原状态时设置 `AppWindow.IsShownInSwitchers = false`，之后才调用 `WindowInterop.Minimize`；唤回路径也要先校验句柄再恢复切换器状态，两处切换器操作必须有异常隔离；
 - 托盘收起回归至少重复“关闭到托盘 → 再次启动唤回”三轮，日志顺序应为“从切换器移除 → 最小化 → 完成”，进程始终可响应；
+- 托盘一级和二级菜单必须经过 `TrayHost.ApplyTrayMenuStyles`，固定内边距为 `11,4,11,5`；连续打开两次并展开“切换”时，菜单项 `ActualHeight` 应保持约 `31.33` DIP，不得回到默认触摸间距 `39.33` DIP。应用级 `MenuFlyoutItemThemePadding` 覆盖无效，不能作为修复手段。普通模板只可套用精确的 `MenuFlyoutItem`；新增 `ToggleMenuFlyoutItem`、`RadioMenuFlyoutItem` 或 `SplitMenuFlyoutItem` 时必须提供含各自状态部件的专用模板。固定窄间距意味着触控输入也不再使用原生 40 DIP 目标，若支持托盘触控需另做固定宽间距版本；
 - 托盘“退出”必须等 `MenuFlyout.Closed` 后再排队执行：日志应先出现“托盘：请求退出”，随后依次出现退出开始、后台停止、窗口状态保存、托盘释放与“即将结束进程”；清理任一步失败仍须结束进程，不能把 `_exitRequested` / `_exiting` 回滚；真实鼠标点击后进程消失，且 `CrashDumps` 与 Application Error 日志没有新增记录；
 - 主窗口必须保持系统标题栏；标题栏亮暗由 DWM `DWMWA_USE_IMMERSIVE_DARK_MODE` 同步，托盘图标刷新可以使用低优先级 `DispatcherQueue`，但不得调用 `AppWindowTitleBar` 或手写 caption 颜色。回归路径为连续移动/缩放窗口、切换亮暗主题 3 次并恢复，进程持续响应且没有新增 `0xC000027B` / `0x80070578`；
 - 记事工具栏底部、记事状态栏顶部、待办输入区顶部、对话标题栏底部与输入区顶部、脚本标题栏底部各保留 1 DIP `ChromeDividerBrush`；暗色线色必须比固定栏更深，滚动内容内部的卡片之间不再加线；

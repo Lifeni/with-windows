@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using WinUIEx;
@@ -205,7 +206,58 @@ public sealed class TrayHost : IDisposable
         };
         menu.Items.Add(exit);
 
+        ApplyTrayMenuStyles(menu);
         return menu;
+    }
+
+    private static void ApplyTrayMenuStyles(MenuFlyout menu)
+    {
+        Style? itemStyle = ResolveTrayMenuStyle("TrayMenuFlyoutItemStyle");
+        Style? subItemStyle = ResolveTrayMenuStyle("TrayMenuFlyoutSubItemStyle");
+        ApplyTrayMenuStyles(menu.Items, itemStyle, subItemStyle);
+    }
+
+    private static Style? ResolveTrayMenuStyle(string key)
+    {
+        if (Application.Current.Resources.TryGetValue(key, out object resource)
+            && resource is Style style)
+        {
+            return style;
+        }
+
+        App.Host?.Log.Error($"托盘菜单样式缺失：{key}");
+        return null;
+    }
+
+    private static void ApplyTrayMenuStyles(
+        IEnumerable<MenuFlyoutItemBase> entries,
+        Style? itemStyle,
+        Style? subItemStyle)
+    {
+        foreach (MenuFlyoutItemBase entry in entries)
+        {
+            switch (entry)
+            {
+                case MenuFlyoutSubItem subItem:
+                    if (subItemStyle is not null)
+                        subItem.Style = subItemStyle;
+                    ApplyTrayMenuStyles(subItem.Items, itemStyle, subItemStyle);
+                    break;
+
+                case MenuFlyoutItem item when item.GetType() == typeof(MenuFlyoutItem):
+                    if (itemStyle is not null)
+                        item.Style = itemStyle;
+                    break;
+
+                case MenuFlyoutSeparator:
+                    break;
+
+                default:
+                    App.Host?.Log.Error(
+                        $"托盘菜单项类型 {entry.GetType().Name} 尚未提供固定密度模板，已回退默认样式。");
+                    break;
+            }
+        }
     }
 
     private static string TitleOf(string toolId)
