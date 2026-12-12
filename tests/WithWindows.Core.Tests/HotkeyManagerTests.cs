@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
-using WithWindows.Core.Hotkeys;
-using WithWindows.Core.Interop;
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using WithWindows.Core.Hotkeys;
+using WithWindows.Core.Interop;
 
 namespace WithWindows.Core.Tests;
 

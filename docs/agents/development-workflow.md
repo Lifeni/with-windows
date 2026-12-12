@@ -2,22 +2,23 @@
 
 ## 一、每轮改动的固定闭环
 
-顺序不可跳步。**没有跑通全部六步之前，不允许声称任务完成。**
+顺序不可跳步。**没有跑通全部七步之前，不允许声称任务完成。**
 
 ```
 1. dotnet build              → 零错误
-2. dotnet run                → 必须真的启动起来
-3. winapp ui inspect         → 确认新控件出现在无障碍树里
-4. winapp ui screenshot      → 目视确认布局没错乱
-5. 对照需求自检
-6. 才允许声称完成
+2. dotnet format --verify-no-changes → 零差异
+3. dotnet run                → 必须真的启动起来
+4. winapp ui inspect         → 确认新控件出现在无障碍树里
+5. winapp ui screenshot      → 目视确认布局没错乱
+6. 对照需求自检
+7. 才允许声称完成
 ```
 
-第 2 步的 `dotnet run` 会前台阻塞。自动化场景下必须**非阻塞启动**，不要让命令挂住。只用于临时探测的实例可以在检查后关闭；最终交付实例必须按 `AGENTS.md` 的要求保持运行。
+第 3 步的 `dotnet run` 会前台阻塞。自动化场景下必须**非阻塞启动**，不要让命令挂住。只用于临时探测的实例可以在检查后关闭；最终交付实例必须按 `AGENTS.md` 的要求保持运行。
 
 ## 一之二、每批改动后的独立代码审查（硬性）
 
-六步闭环由**实现者**自己跑，缺少独立性。因此**每完成一批改动（一个计划里的多个任务，或一次会话量级的改动）后，必须再跑一次独立审查**：
+七步闭环由**实现者**自己跑，缺少独立性。因此**每完成一批改动（一个计划里的多个任务，或一次会话量级的改动）后，必须再跑一次独立审查**：
 
 ```powershell
 # 审查本批新增的全部提交（<base> 取本批之前的那个提交）
@@ -132,7 +133,7 @@ powershell -ExecutionPolicy Bypass -File scripts/test-tray-startup.ps1 -ExePath 
 发布由**版本号驱动**，日常不需要手动打 tag：
 
 1. 改 `src/WithWindows.App/WithWindows.App.csproj` 的 `<Version>`，并在 `CHANGELOG.md` 顶部加同版本号的 `## [vX.Y.Z] - 日期` 章节；
-2. push 到 `main`：`release.yml` 发现该版本还没有对应的 `vX.Y.Z` tag，就自动跑测试 → 发布自包含单文件 → 编译安装器 → 产出安装器、便携 zip 与 `SHA256SUMS.txt` → 打 tag 并创建 Release。版本号没变时只跑测试，不重复构建；`ci.yml` 只负责 PR 上的构建 + 测试 + 发布链路校验，两者触发条件不重叠。
+2. push 到 `main`：`release.yml` 始终校验格式、构建完整解决方案并跑测试；发现该版本还没有对应的 `vX.Y.Z` tag 时，再发布自包含单文件 → 编译安装器 → 产出安装器、便携 zip 与 `SHA256SUMS.txt` → 打 tag 并创建 Release。版本号没变时只跳过发布产物；`ci.yml` 只负责 PR 上的构建 + 格式 + 测试 + 发布链路校验，两者触发条件不重叠。
 3. Release 成功后下载与标签对应的安装器并校验 `SHA256SUMS.txt`，关闭当前安装版进程，使用 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` 静默升级，再启动安装版并确认版本号和进程路径。不要创建自动更新任务或常驻升级程序。
 
 本地手动出产物（Inno Setup 6；本机是**用户级安装**，不在 `C:\Program Files (x86)`）：
@@ -155,6 +156,7 @@ $ver = [regex]::Match((Get-Content src/WithWindows.App/WithWindows.App.csproj -R
 
 - [ ] `dotnet build -p:Platform=x64` 零错误
 - [ ] `dotnet test -p:Platform=x64` 全绿
+- [ ] `dotnet format WithWindows.sln --verify-no-changes --no-restore` 零差异
 - [ ] 涉及界面时已实际启动，且 `winapp ui inspect` 能看到新增控件
 - [ ] 涉及界面时截图目视无错乱
 - [ ] 涉及界面自动化时已运行 `scripts/test-tray-menu-sandbox.ps1`，宿主机实例未被关闭

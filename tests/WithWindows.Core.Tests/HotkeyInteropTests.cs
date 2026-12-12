@@ -1,6 +1,6 @@
+using Windows.Win32.UI.Input.KeyboardAndMouse;
 using WithWindows.Core.Hotkeys;
 using WithWindows.Core.Interop;
-using Windows.Win32.UI.Input.KeyboardAndMouse;
 
 namespace WithWindows.Core.Tests;
 

@@ -13,10 +13,11 @@
 
 ```powershell
 dotnet build WithWindows.sln -p:Platform=x64
+dotnet format WithWindows.sln --verify-no-changes --no-restore
 dotnet test tests/WithWindows.Core.Tests/WithWindows.Core.Tests.csproj -p:Platform=x64
 ```
 
-常驻实例会锁住可执行文件，构建前先退出应用。
+格式校验依赖前一条构建完成还原。常驻实例会锁住可执行文件，构建前先退出应用。
 
 构建会把第三方许可原文从 NuGet 包缓存复制到输出目录的 `Assets\Notices\Licenses`，供设置页离线查看；便携包和安装器随包分发这些文件。修改组件版本或许可证时，同步更新 `src/WithWindows.App/Assets/Notices/third-party-notices.json` 与 `THIRD_PARTY_NOTICES.txt`。
 

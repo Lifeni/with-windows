@@ -56,6 +56,7 @@ Windows 常驻托盘的工具箱应用：配置驱动的全局热键 → 动作�
 ```powershell
 dotnet build src/WithWindows.App/WithWindows.App.csproj -p:Platform=x64
 dotnet test tests/WithWindows.Core.Tests/WithWindows.Core.Tests.csproj -p:Platform=x64
+dotnet format WithWindows.sln --verify-no-changes --no-restore
 dotnet run --project src/WithWindows.App/WithWindows.App.csproj -p:Platform=x64
 # 隔离 UI 回归（winapp 0.8.0+，默认自动发布当前源码）
 pwsh scripts/test-tray-menu-sandbox.ps1
@@ -114,6 +115,7 @@ Conventional Commits，中文描述，祈使句，一次提交只做一件事：
 
 - [ ] `dotnet build -p:Platform=x64` 零错误
 - [ ] `dotnet test -p:Platform=x64` 全绿
+- [ ] `dotnet format WithWindows.sln --verify-no-changes --no-restore` 零差异
 - [ ] 涉及界面时：已实际启动，`winapp ui inspect` 能看到新增控件
 - [ ] 涉及界面时：`winapp ui screenshot` 目视无错乱
 - [ ] 新增可交互控件均有 `AutomationProperties.AutomationId`

@@ -1,6 +1,6 @@
+using Windows.Win32.Devices.Display;
 using WithWindows.Core.Config;
 using WithWindows.Core.Interop;
-using Windows.Win32.Devices.Display;
 
 namespace WithWindows.Core.Actions;
 

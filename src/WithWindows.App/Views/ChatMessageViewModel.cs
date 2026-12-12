@@ -1,6 +1,6 @@
-using System.ComponentModel;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using WithWindows.Core.Chat;
 

@@ -1,7 +1,7 @@
 name: 构建并发布 Release
 
-# 只在"版本更新"时构建发布：
-#   - push 到 main：csproj 的 <Version> 若还没有对应的 vX.Y.Z tag，则自动打 tag 并发布；已有 tag 直接跳过
+# 每次 push 到 main 都校验格式、构建完整解决方案并跑测试；仅在版本更新时构建发布：
+#   - push 到 main：csproj 的 <Version> 若还没有对应的 vX.Y.Z tag，则自动打 tag 并发布；已有 tag 只跳过发布产物
 #   - push v* tag：直接发布，并校验 tag 与 csproj 版本一致
 # 产物：Inno Setup 安装器 + 便携 zip（内含 exe 与 Assets）+ SHA256SUMS.txt
 on:
@@ -46,10 +46,16 @@ jobs:
 
       - name: 版本未更新则跳过
         if: steps.version.outputs.need_release == 'false'
-        run: Write-Host "版本 ${{ steps.version.outputs.tag }} 已发布过：本次只跑测试，不构建发布产物（改 <Version> 后 push 即自动发布）"
+        run: Write-Host "版本 ${{ steps.version.outputs.tag }} 已发布过：本次仍校验格式、编译完整解决方案并跑测试，只跳过发布产物"
 
-      - name: 测试
-        run: dotnet test tests/WithWindows.Core.Tests/WithWindows.Core.Tests.csproj -c Release -p:Platform=x64
+      - name: 构建解决方案（即使版本未更新也编译 App）
+        run: dotnet build WithWindows.sln -c Release -p:Platform=x64
+
+      - name: 校验代码格式
+        run: dotnet format WithWindows.sln --verify-no-changes --no-restore --verbosity minimal
+
+      - name: 核心逻辑测试
+        run: dotnet test tests/WithWindows.Core.Tests/WithWindows.Core.Tests.csproj -c Release -p:Platform=x64 --no-build
 
       - name: 生成便携载荷（自包含单文件）
         if: steps.version.outputs.need_release == 'true'

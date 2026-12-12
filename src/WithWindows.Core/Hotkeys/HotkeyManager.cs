@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
-using WithWindows.Core.Interop;
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using WithWindows.Core.Interop;
 
 namespace WithWindows.Core.Hotkeys;
 

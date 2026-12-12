@@ -4,9 +4,9 @@ using System.Linq;
 using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WithWindows.Controls;
 using WithWindows.Core.App;
 using WithWindows.Core.Config;
-using WithWindows.Controls;
 using WithWindows.Services;
 
 namespace WithWindows.Views;

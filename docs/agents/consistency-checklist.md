@@ -57,7 +57,7 @@ rg -n "<Version>|v$verPattern|$verPattern" src/WithWindows.App/WithWindows.App.c
 - `CHANGELOG.md` 有 `## [v$ver]` 章节，发布日期与发布时一致；
 - 安装器注释、发布工作流和 Release 资产名没有硬编码旧版本；
 - 本地手动发布路径与 CI 路径分开说明：本机 Inno Setup 在 `%LOCALAPPDATA%\Programs\Inno Setup 6`，GitHub Runner 在 `C:\Program Files (x86)\Inno Setup 6`；
-- `release.yml` 仍先跑测试，再按“版本是否有对应 tag”决定是否发布；
+- `release.yml` 无论是否发布都校验格式、构建完整解决方案并跑测试，再按“版本是否有对应 tag”决定是否产出发布资产；
 - `ci.yml` 仍只负责 PR / 手动校验，不与 `main` 上的发布重复。
 
 ### 二、示例内容
