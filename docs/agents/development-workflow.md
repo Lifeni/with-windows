@@ -52,7 +52,7 @@ $prompt | codex exec -C <worktree> -s read-only -
 - 审查结论（发现项与处置）记录到对应提交说明；涉及界面基线时同步更新 `docs/agents/ui-baseline.md`。
 - 子代理通道若恢复，优先用 `superpowers:subagent-driven-development`（每任务一个实现者 + 审查者）；通道不可用时，`codex exec review` 是**替代方案而非可选项**。
 
-## 二、界面自检命令
+## 二、界面自检与隔离回归
 
 前置条件：应用正在运行，且处于有图形会话的环境。
 
@@ -65,11 +65,46 @@ $prompt | codex exec -C <worktree> -s read-only -
 | `winapp ui search <text>` | 按名称或 AutomationId 查找元素 |
 | `winapp ui set-value <selector> <value>` | 给输入框赋值 |
 
+### 隔离 UI 回归（默认）
+
+**自动化 UI 测试默认在 Windows Sandbox 中运行，宿主机的鼠标不参与。** 本机上的 `winapp ui click`、`hover`、`drag`、`touch` 只用于人工诊断；自动化回归统一使用脚本。
+
+前置条件：
+
+- Windows 11 24H2 及以上，Windows Sandbox 已启用；
+- `winapp` 0.8.0 及以上；
+- 当前没有其他 Windows Sandbox 实例（脚本会拒绝复用，避免影响别人的会话）。
+
+```powershell
+# 默认自动发布当前源码并测试
+pwsh scripts/test-tray-menu-sandbox.ps1
+
+# 测试已有的发布目录
+pwsh scripts/test-tray-menu-sandbox.ps1 -AppDir dist-sandbox
+
+# winapp 不在 PATH 时显式指定，不写死机器路径
+pwsh scripts/test-tray-menu-sandbox.ps1 -WinAppPath C:\Tools\winapp\winapp.exe
+```
+
+脚本会执行：
+
+1. 用 `winapp target push` 把应用和访客探针复制到 Sandbox；
+2. 在 Sandbox 内以 `--tray` 启动应用，不触碰宿主机进程；
+3. 在访客内用窗口消息打开托盘菜单，读取一级菜单首次和第二次的行高；
+4. 断言行高稳定在约 `27.33 DIP`，超过 `30 DIP` 视为回退到触摸密度；
+5. 结束后只停止本次创建的 Sandbox，不操作宿主机实例。
+
+当前脚本覆盖一级菜单的首次/第二次打开。二级菜单的 UIA 展开在临时 `target exec` 会话中不稳定，继续作为后续专项；改动 `TrayMenuFlyoutSubItemStyle` 时仍必须手工检查二级菜单。
+
+调用 `-KeepSandbox` 可保留 Sandbox 供排查，使用 `wsb list` / `wsb stop --id <id>` 结束。
+
 隐藏启动回归（需先关闭现有实例；脚本会让测试实例在检查后自行退出）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/test-tray-startup.ps1 -ExePath <WithWindows.exe 路径>
 ```
+
+该启动回归是本机专用诊断脚本，不是自动化 UI 回归的默认入口；需要避免影响宿主机时使用上面的 Sandbox 脚本。
 
 选择器依赖 `AutomationProperties.AutomationId`，所以**新增可交互控件必须同时加 AutomationId**。
 
@@ -122,6 +157,7 @@ $ver = [regex]::Match((Get-Content src/WithWindows.App/WithWindows.App.csproj -R
 - [ ] `dotnet test -p:Platform=x64` 全绿
 - [ ] 涉及界面时已实际启动，且 `winapp ui inspect` 能看到新增控件
 - [ ] 涉及界面时截图目视无错乱
+- [ ] 涉及界面自动化时已运行 `scripts/test-tray-menu-sandbox.ps1`，宿主机实例未被关闭
 - [ ] 新增可交互控件均有 `AutomationProperties.AutomationId`
 - [ ] 新增逻辑有对应单元测试
 - [ ] README 与 CHANGELOG 已同步

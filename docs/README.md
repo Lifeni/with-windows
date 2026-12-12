@@ -1,8 +1,10 @@
 # 文档
 
 - [开发与构建](development.md)
+- [开发与验证工作流](agents/development-workflow.md)
 - [设计记录](design/README.md)
 - [维护约定与项目约定](../AGENTS.md)
+- [安全说明](../SECURITY.md)
 - [代码与文档一致性检查清单](agents/consistency-checklist.md)
 - [界面基线](agents/ui-baseline.md)
 - [界面设计与无障碍参考](agents/ui-design-reference.md)

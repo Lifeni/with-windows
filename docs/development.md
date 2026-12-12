@@ -5,7 +5,7 @@
 - Windows 11 22H2（22621）及以上，x64
 - .NET 10 SDK
 - 可选：Inno Setup 6，用于本地生成安装器
-- 可选：`winapp` CLI，用于 UI 自动化检查
+- `winapp` CLI 0.8.0+，用于 Windows Sandbox UI 自动化检查
 
 技术栈为 .NET 10、WinUI 3（Windows App SDK）、xunit 和 Inno Setup。项目不使用 MVVM，页面保持 code-behind。
 
@@ -38,6 +38,18 @@ dotnet run --project src/WithWindows.App/WithWindows.App.csproj -p:Platform=x64
 winapp ui inspect -a WithWindows -i
 winapp ui screenshot -a WithWindows
 ```
+
+自动化 UI 回归默认在 Windows Sandbox 中运行，不移动宿主机鼠标，也不关闭宿主机实例：
+
+```powershell
+# 默认自动发布当前源码并测试
+pwsh scripts/test-tray-menu-sandbox.ps1
+
+# 测试已有发布目录
+pwsh scripts/test-tray-menu-sandbox.ps1 -AppDir dist-sandbox
+```
+
+脚本会把应用和探针复制到访客，在访客中冷启动 `--tray` 实例并断言托盘一级菜单首次/第二次的行高，结束后销毁本次创建的 Sandbox。首次连接 Sandbox 客户端时可能短暂获得焦点，但不会操作宿主机鼠标。
 
 ## 项目结构
 
