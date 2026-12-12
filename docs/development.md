@@ -44,13 +44,13 @@ winapp ui screenshot -a WithWindows
 
 ```powershell
 # 默认自动发布当前源码并测试
-pwsh scripts/test-tray-menu-sandbox.ps1
+pwsh scripts/test-ui-sandbox.ps1
 
 # 测试已有发布目录
-pwsh scripts/test-tray-menu-sandbox.ps1 -AppDir dist-sandbox
+pwsh scripts/test-ui-sandbox.ps1 -AppDir dist-sandbox
 ```
 
-脚本会把应用和探针复制到访客，在访客中冷启动 `--tray` 实例并断言托盘一级菜单首次/第二次的行高，结束后销毁本次创建的 Sandbox。首次连接 Sandbox 客户端时可能短暂获得焦点，但不会操作宿主机鼠标。
+脚本会把应用和探针复制到访客，验证常规启动、`--tray` 隐藏启动、六个导航页面、关闭到托盘，以及托盘一级和二级菜单连续两次展开与行高，结束后销毁本次创建的 Sandbox。首次连接 Sandbox 客户端时可能短暂获得焦点，但不会操作宿主机鼠标。旧的 `scripts/test-tray-menu-sandbox.ps1` 仅作为兼容入口，会转发到完整 UI 冒烟。
 
 ## 项目结构
 

@@ -11,7 +11,7 @@ Windows 常驻托盘的工具箱应用：配置驱动的全局热键 → 动作�
 - **发布通道**：应用版本使用 `vX.Y.Z` tag，由 Release workflow 产出安装器、便携包和 `SHA256SUMS.txt`。
 - **数据边界**：运行时数据保存在 `%APPDATA%\WithWindows\`；AI Key 使用 DPAPI 保护；AI 对话内容会发送到用户配置的 OpenAI 兼容端点；C# 脚本在本机应用进程内执行。
 - **文档入口**：`docs/README.md`、`CHANGELOG.md`、`SECURITY.md`、`docs/agents/development-workflow.md`。
-- **最低验证**：x64 构建与单元测试；界面自动化追加 Windows Sandbox 托盘回归，发布前再执行真实启动与截图检查。
+- **最低验证**：x64 构建与单元测试；界面自动化追加 Windows Sandbox UI 冒烟（常规启动、`--tray` 隐藏启动、六页导航、关闭到托盘、托盘一级/二级菜单），发布前再执行真实启动与截图检查。
 - **分支与发布**：功能分支合入 `main`；PR 跑 CI，版本变化或 `v*` tag 触发发布工作流。
 
 ## 技术栈（锁定，不得更换）
@@ -30,7 +30,7 @@ Windows 常驻托盘的工具箱应用：配置驱动的全局热键 → 动作�
 - 运行时数据全在 `%APPDATA%\WithWindows\`，程序目录只放程序与资源
 - `Logger` 与单实例互斥体必须由 `App` 字段持有到进程退出，禁止写成局部 `using`
 - 每次改动后复查 README 与 CHANGELOG；文档与代码不一致视为缺陷
-- **自动化 UI 回归默认在 Windows Sandbox 中运行**：使用 `scripts/test-tray-menu-sandbox.ps1`，只操作隔离访客，不关闭或重启宿主机上的 `WithWindows` 实例；宿主机上的 `winapp ui click`、`hover`、`drag` 只用于手工诊断
+- **自动化 UI 回归默认在 Windows Sandbox 中运行**：使用 `scripts/test-ui-sandbox.ps1`，只操作隔离访客，不关闭或重启宿主机上的 `WithWindows` 实例；宿主机上的 `winapp ui click`、`hover`、`drag` 只用于手工诊断
 - **界面改动做完后直接启动应用并保持运行**，让用户立刻看到效果；不要验证完就关掉，也不要等用户自己启动（用户明确要求）
 - **每次发布并确认 Release 资产可用后，必须安装到本机并保持运行**：下载与版本标签对应的安装器，校验 `SHA256SUMS.txt`，关闭当前安装版进程，使用静默安装参数升级，然后重新启动；保留 `%APPDATA%\WithWindows\` 下的用户数据。不要创建自动更新任务或常驻升级程序
 
@@ -59,7 +59,7 @@ dotnet test tests/WithWindows.Core.Tests/WithWindows.Core.Tests.csproj -p:Platfo
 dotnet format WithWindows.sln --verify-no-changes --no-restore
 dotnet run --project src/WithWindows.App/WithWindows.App.csproj -p:Platform=x64
 # 隔离 UI 回归（winapp 0.8.0+，默认自动发布当前源码）
-pwsh scripts/test-tray-menu-sandbox.ps1
+pwsh scripts/test-ui-sandbox.ps1
 # 修改 assets/icon.svg 后重建 README 图片和应用 ICO
 pwsh scripts/generate-icons.ps1
 # 修改闪电托盘图标后重建深色 / 白色多尺寸 ICO
@@ -118,6 +118,7 @@ Conventional Commits，中文描述，祈使句，一次提交只做一件事：
 - [ ] `dotnet format WithWindows.sln --verify-no-changes --no-restore` 零差异
 - [ ] 涉及界面时：已实际启动，`winapp ui inspect` 能看到新增控件
 - [ ] 涉及界面时：`winapp ui screenshot` 目视无错乱
+- [ ] 涉及界面自动化时：已运行 `pwsh scripts/test-ui-sandbox.ps1`
 - [ ] 新增可交互控件均有 `AutomationProperties.AutomationId`
 - [ ] 新增逻辑有对应单元测试
 - [ ] README 与 CHANGELOG 已同步

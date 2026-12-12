@@ -95,8 +95,8 @@ rg -n "AutomationProperties.AutomationId|AutomationId =" src/WithWindows.App
 - 关闭方式、默认展开状态、动画、输入行为等描述与当前 code-behind 一致；
 - 普通收起路径必须先用 `WindowInterop.IsWindow` 校验句柄，再在窗口仍处于还原状态时设置 `AppWindow.IsShownInSwitchers = false`，之后才调用 `WindowInterop.Minimize`；唤回路径也要先校验句柄再恢复切换器状态，两处切换器操作必须有异常隔离；
 - 托盘收起回归至少重复“关闭到托盘 → 再次启动唤回”三轮，日志顺序应为“从切换器移除 → 最小化 → 完成”，进程始终可响应；
-- 托盘一级和二级菜单必须经过 `TrayHost.ApplyTrayMenuStyles`，固定内边距为 `11,4,11,5`；连续打开两次并展开“切换”时，菜单项 `ActualHeight` 应保持约 `31.33` DIP，不得回到默认触摸间距 `39.33` DIP。应用级 `MenuFlyoutItemThemePadding` 覆盖无效，不能作为修复手段。普通模板只可套用精确的 `MenuFlyoutItem`；新增 `ToggleMenuFlyoutItem`、`RadioMenuFlyoutItem` 或 `SplitMenuFlyoutItem` 时必须提供含各自状态部件的专用模板。固定窄间距意味着触控输入也不再使用原生 40 DIP 目标，若支持托盘触控需另做固定宽间距版本；
-- 托盘菜单改动必须运行 `pwsh scripts/test-tray-menu-sandbox.ps1`；脚本在隔离 Sandbox 内冷启动、连续打开两次并断言一级菜单行高，不关闭宿主机实例。二级菜单目前仍需手工展开检查，直到专项自动化补齐；
+- 托盘一级和二级菜单必须经过 `TrayHost.ApplyTrayMenuStyles`，固定内边距为 `11,4,11,5`；连续打开两次并展开“切换”时，菜单项 `ActualHeight` 应保持约 `31.33` DIP，UIA 包围盒高度应逐项位于 `24` 至 `30 DIP`、通常稳定在约 `26.67` 至 `27.33` DIP，不得回到默认触摸间距 `39.33` DIP。应用级 `MenuFlyoutItemThemePadding` 覆盖无效，不能作为修复手段。普通模板只可套用精确的 `MenuFlyoutItem`；新增 `ToggleMenuFlyoutItem`、`RadioMenuFlyoutItem` 或 `SplitMenuFlyoutItem` 时必须提供含各自状态部件的专用模板。固定窄间距意味着触控输入也不再使用原生 40 DIP 目标，若支持托盘触控需另做固定宽间距版本；
+- 界面自动化必须运行 `pwsh scripts/test-ui-sandbox.ps1`；脚本在隔离 Sandbox 内验证常规启动、`--tray` 隐藏启动、六个导航页面、关闭到托盘，并连续两次展开托盘一级和“切换”二级菜单，不关闭宿主机实例；
 - 托盘“退出”必须等 `MenuFlyout.Closed` 后再排队执行：日志应先出现“托盘：请求退出”，随后依次出现退出开始、后台停止、窗口状态保存、托盘释放与“即将结束进程”；清理任一步失败仍须结束进程，不能把 `_exitRequested` / `_exiting` 回滚；真实鼠标点击后进程消失，且 `CrashDumps` 与 Application Error 日志没有新增记录；
 - 主窗口必须保持系统标题栏；标题栏亮暗由 DWM `DWMWA_USE_IMMERSIVE_DARK_MODE` 同步，托盘图标刷新可以使用低优先级 `DispatcherQueue`，但不得调用 `AppWindowTitleBar` 或手写 caption 颜色。回归路径为连续移动/缩放窗口、切换亮暗主题 3 次并恢复，进程持续响应且没有新增 `0xC000027B` / `0x80070578`；
 - 记事工具栏底部、记事状态栏顶部、待办输入区顶部、对话标题栏底部与输入区顶部、脚本标题栏底部各保留 1 DIP `ChromeDividerBrush`；暗色线色必须比固定栏更深，滚动内容内部的卡片之间不再加线；
@@ -182,7 +182,7 @@ foreach ($file in $files) {
 
 - [ ] `dotnet build WithWindows.sln -p:Platform=x64` 零错误
 - [ ] `dotnet test tests/WithWindows.Core.Tests/WithWindows.Core.Tests.csproj -p:Platform=x64` 全绿
-- [ ] 涉及界面自动化时已运行 `scripts/test-tray-menu-sandbox.ps1`，且宿主机 `WithWindows` 实例仍在运行
+- [ ] 涉及界面自动化时已运行 `scripts/test-ui-sandbox.ps1`，且宿主机 `WithWindows` 实例仍在运行
 - [ ] `CHANGELOG.md` 的 `## [Unreleased]` 已移动到对应版本章节
 - [ ] csproj 版本、CHANGELOG 标题、Release tag 三者一致
 - [ ] `ci.yml` 与 `release.yml` 的路径、平台、单文件发布参数一致

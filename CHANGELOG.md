@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 ### 测试
-- 新增 Windows Sandbox 托盘菜单隔离回归：`scripts/test-tray-menu-sandbox.ps1` 在访客内冷启动 `--tray` 实例，连续打开两次一级菜单并断言行高，不操作宿主机鼠标，也不停止宿主机实例；脚本只要求 `winapp >= 0.8.0`，从 PATH 或 `-WinAppPath` 解析，不绑定本机安装目录；二级菜单专项自动化仍待补齐
+- 扩展 Windows Sandbox UI 冒烟：`scripts/test-ui-sandbox.ps1` 在访客内验证常规启动与 `--tray` 隐藏启动、六个导航页面、关闭到托盘，再连续两次打开托盘一级菜单并展开“切换”二级菜单；逐项断言 UIA 行高位于 `24` 至 `30 DIP`，不操作宿主机鼠标，也不停止宿主机实例
+- Sandbox 测试入口按覆盖范围更名为 `scripts/test-ui-sandbox.ps1`；旧 `scripts/test-tray-menu-sandbox.ps1` 保留为兼容包装，脚本仍只要求 `winapp >= 0.8.0`，可从 PATH 或 `-WinAppPath` 解析
 
 ### 文档
 - 固化隔离 UI 回归工作流：自动化界面测试默认使用 Windows Sandbox，宿主机只负责构建与最终人工验收；补充 `winapp 0.8.0+`、Sandbox 生命周期和失败排查说明

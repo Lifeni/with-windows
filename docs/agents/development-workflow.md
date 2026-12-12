@@ -78,24 +78,27 @@ $prompt | codex exec -C <worktree> -s read-only -
 
 ```powershell
 # 默认自动发布当前源码并测试
-pwsh scripts/test-tray-menu-sandbox.ps1
+pwsh scripts/test-ui-sandbox.ps1
 
 # 测试已有的发布目录
-pwsh scripts/test-tray-menu-sandbox.ps1 -AppDir dist-sandbox
+pwsh scripts/test-ui-sandbox.ps1 -AppDir dist-sandbox
 
 # winapp 不在 PATH 时显式指定，不写死机器路径
-pwsh scripts/test-tray-menu-sandbox.ps1 -WinAppPath C:\Tools\winapp\winapp.exe
+pwsh scripts/test-ui-sandbox.ps1 -WinAppPath C:\Tools\winapp\winapp.exe
 ```
 
 脚本会执行：
 
 1. 用 `winapp target push` 把应用和访客探针复制到 Sandbox；
-2. 在 Sandbox 内以 `--tray` 启动应用，不触碰宿主机进程；
-3. 在访客内用窗口消息打开托盘菜单，读取一级菜单首次和第二次的行高；
-4. 断言行高稳定在约 `27.33 DIP`，超过 `30 DIP` 视为回退到触摸密度；
-5. 结束后只停止本次创建的 Sandbox，不操作宿主机实例。
+2. 在 Sandbox 内正常启动应用，等待主窗口出现，不触碰宿主机进程；
+3. 依次选择六个导航项，并确认每个页面的稳定 UI Automation 标识出现；
+4. 关闭主窗口，确认进程继续运行、主窗口已最小化并出现托盘入口；
+5. 连续两次打开托盘菜单，展开“切换”二级菜单，读取一级与二级项的行高；
+6. 逐项断言 UIA 包围盒换算后的行高位于 `24` 至 `30 DIP`，稳定在约 `26.67` 至 `27.33 DIP`；超出范围或波动超过 `2 DIP` 都失败；
+7. 再次以 `--tray` 冷启动，确认隐藏主窗口存在、持续不可见、能响应窗口消息且托盘图标已注册；
+8. 结束后只停止本次创建的 Sandbox，不操作宿主机实例。
 
-当前脚本覆盖一级菜单的首次/第二次打开。二级菜单的 UIA 展开在临时 `target exec` 会话中不稳定，继续作为后续专项；改动 `TrayMenuFlyoutSubItemStyle` 时仍必须手工检查二级菜单。
+旧入口 `pwsh scripts/test-tray-menu-sandbox.ps1` 保留为兼容包装，会转发到 `test-ui-sandbox.ps1`，不维护第二套探针。
 
 调用 `-KeepSandbox` 可保留 Sandbox 供排查，使用 `wsb list` / `wsb stop --id <id>` 结束。
 
@@ -159,7 +162,7 @@ $ver = [regex]::Match((Get-Content src/WithWindows.App/WithWindows.App.csproj -R
 - [ ] `dotnet format WithWindows.sln --verify-no-changes --no-restore` 零差异
 - [ ] 涉及界面时已实际启动，且 `winapp ui inspect` 能看到新增控件
 - [ ] 涉及界面时截图目视无错乱
-- [ ] 涉及界面自动化时已运行 `scripts/test-tray-menu-sandbox.ps1`，宿主机实例未被关闭
+- [ ] 涉及界面自动化时已运行 `scripts/test-ui-sandbox.ps1`，宿主机实例未被关闭
 - [ ] 新增可交互控件均有 `AutomationProperties.AutomationId`
 - [ ] 新增逻辑有对应单元测试
 - [ ] README 与 CHANGELOG 已同步

@@ -29,9 +29,11 @@ winapp ui screenshot -a WithWindows
 - 导航折叠：`NavigationView` 内置的 pane toggle 按钮；页面内容从系统标题栏下方开始。
 - 主导航：`MainNavView`
 - 页面入口：`NavItemNotepad`、`NavItemTodo`、`NavItemAi_chat`、`NavItemScheduled`、`NavItemDisplay`、`SettingsItem`
+- Sandbox UI 冒烟依次选择六个页面入口，并分别以 `NotepadEditor`、`TodoNewInput`、`ChatInput`、`ScheduledTaskNewButton`、`DisplaySwitchGroup`、`DefaultWindowPageComboBox` 确认页面已经出现。
+- Sandbox UI 冒烟同时覆盖常规启动与 `--tray` 隐藏启动；后者不得出现可见主窗口，但进程必须可响应且托盘图标已注册。
 - 固定栏分隔线：记事工具栏底部与状态栏顶部、待办输入区顶部、对话标题栏底部与输入区顶部、脚本标题栏底部，各使用 1 DIP `ChromeDividerBrush`；亮色为浅黑线，暗色使用比固定栏更深一档的黑色线，滚动内容内部的卡片之间不加分隔线。
 - 关闭窗口和 `Alt+F4` 隐藏到托盘，真正退出只走托盘菜单。
-- 托盘右键菜单一级与二级项使用固定鼠标密度（约 31 DIP），不随最后一次输入设备在鼠标与触摸间距之间跳动；`TrayItem...` 与 `TraySwitchMenu` 自动化 ID 保持不变。
+- 托盘右键菜单一级与二级项的 XAML 实际高度约为 `31.33 DIP`；UIA 包围盒扣除项外边距后约为 `26.67` 至 `27.33 DIP`，不随最后一次输入设备在鼠标与触摸间距之间跳动。`TrayItem...`、`TraySwitchMenu`、`TrayItemSwitchDisplay` 与 `TrayItemSwitchTheme` 自动化 ID 保持不变。
 
 ## 页面宽度
 
