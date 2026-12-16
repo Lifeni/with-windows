@@ -101,7 +101,7 @@ AI 对话页使用 `NavigationCacheMode=Required`。切换到其他工具页时�
 ## 切换与设置
 
 - 切换：`SwitchTitle`、`DisplaySwitchGroup`、`DisplayGroupSubtitle`、`ThemeSwitchGroup`、`ThemeGroupSubtitle`、`DisplayModesTitle`、`DisplayModesHint`、`ModeCheckBox_*`、`ThemeScheduleToggle`、`ThemeScheduleInfo`、`ThemeWallpaperTitle`、`ThemeWallpaperReset`、`ThemeLightWallpaperName`、`ThemeLightWallpaperButton`、`ThemeDarkWallpaperName`、`ThemeDarkWallpaperButton`、`ThemeWallpaperInfo`
-- 设置：`AutoStartToggle`、`DefaultWindowPageComboBox`（记事 / 待办 / AI 对话）、`HotkeyBox_notepad`、`TrayIconStyleCard`、`TrayIconStyleComboBox`（细线闪电 / 黄色图标）
+- 设置：`AutoStartToggle`、`DefaultWindowPageComboBox`（记事 / 待办 / AI 对话）、`HotkeyBox_notepad`、`TrayIconStyleComboBox`（细线闪电 / 黄色图标）；卡片行 `CardRow` 只设置标题名称，不作为独立 UIA 节点
 - 关于：`AboutExpander`、`AboutVersion`、`AboutBuildDate`、`AboutRepository`、`AboutOpenSourceNotices`
 - 开源许可：`ThirdPartyNoticesDialog`、`ThirdPartyNoticesScroll`、`ThirdPartyNotice_<id>`、`ThirdPartyNoticeText_<id>`、`ThirdPartyNoticesFullTextButton`、`ThirdPartyNoticesFullText`
 

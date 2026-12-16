@@ -4,7 +4,9 @@
 
 - Windows 11 22H2（22621）及以上，x64
 - .NET 10 SDK
-- 可选：Inno Setup 6，用于本地生成安装器
+- PowerShell 7（`pwsh`），构建时生成第三方许可文本与运行仓库脚本使用
+- 可选：Inkscape 命令行（`inkscape` 在 PATH 中），仅在修改 `assets/icon.svg` 后重建图标与横幅时需要
+- 可选：Inno Setup 6（CI 固定 6.7.1），用于本地生成安装器
 - `winapp` CLI 0.8.0+，用于 Windows Sandbox UI 自动化检查
 
 技术栈为 .NET 10、WinUI 3（Windows App SDK）、xunit 和 Inno Setup。项目不使用 MVVM，页面保持 code-behind。
@@ -19,7 +21,13 @@ dotnet test tests/WithWindows.Core.Tests/WithWindows.Core.Tests.csproj -p:Platfo
 
 格式校验依赖前一条构建完成还原。常驻实例会锁住可执行文件，构建前先退出应用。
 
-构建会把第三方许可原文从 NuGet 包缓存复制到输出目录的 `Assets\Notices\Licenses`，供设置页离线查看；便携包和安装器随包分发这些文件。修改组件版本或许可证时，同步更新 `src/WithWindows.App/Assets/Notices/third-party-notices.json` 与 `THIRD_PARTY_NOTICES.txt`。
+CI 与发布工作流先显式还原，再以 `--no-restore` 构建与发布，避免工具链在构建阶段隐式改变依赖图。仓库不提交 `packages.lock.json`：普通构建与单文件发布使用不同的 NuGet 还原图（发布会加入运行时与链接任务包），同一锁文件会相互覆盖。依赖可复现性由 `Directory.Packages.props` 的精确版本、`actions/setup-dotnet` 读取 `global.json`、固定 Action SHA 与 Inno Setup 版本保证；Dependabot 按 NuGet 与 GitHub Actions 分组更新。
+
+单文件发布需要 `SelfContained=true` 与 `PublishSingleFile=true` 的专用还原；CI 会在发布前单独执行该还原，避免复用普通构建还原而缺少 Windows App SDK 原生运行库。
+
+CI 与发布工作流在单文件发布后运行 `pwsh scripts/test-published-exe.ps1 -ExePath <exe>`：脚本执行 `WithWindows.exe --smoke`，校验退出码为 `0` 且日志出现“冒烟完成”，避免只检查文件存在而放行不可启动的产物。
+
+构建会把第三方许可原文从 NuGet 包缓存复制到输出目录的 `Assets\Notices\Licenses`，供设置页离线查看；便携包和安装器随包分发这些文件。许可脚本会从 `src/WithWindows.App/obj/project.assets.json` 读取实际还原出的依赖版本，并校验 `src/WithWindows.App/Assets/Notices/third-party-notices.json` 中的应用版本、全部组件的 `packageId` 与版本，以及 `THIRD_PARTY_NOTICES.txt` 对应的组件版本行；修改组件版本或许可证时，同步更新这些文件。
 
 ## 运行
 
@@ -32,6 +40,8 @@ dotnet run --project src/WithWindows.App/WithWindows.App.csproj -p:Platform=x64
 ```powershell
 & "src/WithWindows.App/bin/x64/Debug/net10.0-windows10.0.22621.0/win-x64/WithWindows.exe"
 ```
+
+应用支持 `WithWindows.exe --exit`：它向已运行实例发送优雅退出请求，等待实例完成数据收尾并释放单实例互斥体后返回。安装器升级前使用该通道，避免直接结束进程造成草稿或会话状态丢失。
 
 界面自检：
 
@@ -78,10 +88,15 @@ docs/                           用户、开发与设计文档
 - `scheduled-tasks/logs/`：每次运行的 stdout 与 stderr 日志，逐行保存时间戳、顺序和输出流类型
 - `scheduled-tasks/runner/`：隐藏 script helper 的短生命周期运行规格
 - `chat/current.json`：当前 AI 会话
+- `chat/attachments/`：AI 对话图片附件
 - `chat/credential.bin`：DPAPI 保护的 API Key
 - `wallpapers/`：主题壁纸副本，文件名以 `light-` 或 `dark-` 开头
 - `log.txt`：运行日志
 - `log.1.txt`：上一份运行日志；当前日志超过 1 MB 时轮转生成
+- `*.bak`：配置、待办、脚本定义、运行历史和 AI 会话保存时保留的上一份内容，用于主文件损坏时回退
+- `*.corrupt-*`：加载损坏的待办、脚本、运行历史或 AI 会话主文件时隔离出的原文件
+
+`config/config.json` 是精简示例，`chat.systemPrompt` 留空表示不附加系统提示；应用首次创建的默认配置会写入内置中文系统提示词。
 
 应用首次执行示例初始化时（全新安装与升级后的首次启动均可能触发），会按类别检查待办与脚本数据：对应主文件或备份尚不存在时，写入三条示例待办和三个示例脚本（手动环境巡检、每日摘要、每周发布检查）。已有数据不会被覆盖；初始化完成后写入 `sample-content.json`，因此用户在界面中删空列表后不会再次出现示例。
 
@@ -91,10 +106,14 @@ docs/                           用户、开发与设计文档
 
 修改闪电托盘图标后运行 `pwsh scripts/generate-tray-icons.ps1`。脚本使用 `Segoe Fluent Icons` 的 `E945`，裁掉字形透明边界后按长边铺满画布，不额外保留安全边距，生成 16 至 256 px 多尺寸 ICO。闪电资源缺失时会自动回退黄色应用图标，不增加第三方依赖。
 
+修改应用图标后运行 `pwsh scripts/generate-icons.ps1`。脚本要求 Inkscape 命令行与 .NET 10，先通过临时 PNG 重建 `src/WithWindows.App/Assets/with-windows.ico`，再把 `assets/icon.svg` 的图形同步写入 `assets/banner-light.svg` 与 `assets/banner-dark.svg` 的标记区，不生成未被引用的页面图片。`scripts/IconGen` 随解决方案构建，使用 `System.Drawing.Common` 生成 16 至 256 px 多尺寸 ICO。
+
 脚本使用应用内置的 Roslyn 编译器执行 C# 代码，不需要目标机器安装 .NET SDK，也不向脚本暴露应用私有 API。脚本通过 .NET 10 的公开 API 访问网络、文件和本地程序。脚本可仅手动运行，也可设置单次、每天、每周或每月执行；应用完全退出后不再执行计划，关闭主窗口并驻留托盘时继续执行。脚本不是沙箱，以当前用户权限运行。停止或超时会终止脚本 helper，脚本主动启动的程序可以继续运行。
 
 ## 发布
 
 发布由 `src/WithWindows.App/WithWindows.App.csproj` 的版本号驱动。更新版本并同步 `CHANGELOG.md` 后，GitHub Actions 会生成安装器、便携包和校验文件。
+
+Release 工作流会在生成 `SHA256SUMS.txt` 后立即逐项校验，并生成 GitHub 构建来源证明；安装器和便携包仍未做代码签名，校验方式见 [installer/README.md](../installer/README.md)。
 
 本地发布与安装器编译步骤见 [installer/README.md](../installer/README.md)，维护流程见 [development-workflow.md](agents/development-workflow.md)。

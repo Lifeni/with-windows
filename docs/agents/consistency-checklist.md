@@ -25,6 +25,7 @@
 | 托盘图标样式 | `AppConfig.TrayConfig`、`AppIcon.ResolveTray`、`TrayHost.ApplyIconStyle` | `SettingsPage`、`Assets/tray-lightning-thin-*.ico`、界面基线、`docs/agents/interop-and-platform.md` | 默认值不是细线闪电，闪电图标不随亮暗主题换色，字形额外留白，或资源未随 `Assets\**` 发布 |
 | 托盘收起与唤回 | `MainWindow.xaml.cs` 的 `HideToTray` / `ShowWindow` | `docs/agents/known-pitfalls.md`、`CHANGELOG.md` | 写成“先最小化、再移除切换器”，或删掉 `IsWindow` 与异常隔离 |
 | 退出流程 | `MainWindow` 的 `RequestExitFromTray` / `ExitApplicationAsync`、`TrayHost` 的 `MenuFlyout.Closed` | `docs/agents/known-pitfalls.md`、`docs/agents/winui3-hard-rules.md`、`CHANGELOG.md` | 在菜单 `Click` 回调内释放托盘，退出失败后重置 `_exitRequested`，或重新调用 `Application.Exit()` |
+| 升级退出通道 | `SingleInstance`、`AppHost`、`MainWindow` 与 `installer/WithWindows.iss` 的 `PrepareToInstall` | `docs/development.md`、`installer/README.md`、`SECURITY.md` | 升级前强制结束进程绕过数据收尾，或旧版本运行中直接覆盖文件 |
 | 窗口标题栏 | `MainWindow.xaml` 的系统标题栏、`MainWindow` 的 DWM 亮暗同步与 `NavigationView` 内置折叠按钮 | `docs/agents/known-pitfalls.md`、`docs/agents/winui3-hard-rules.md`、`CHANGELOG.md` | 重新加入 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `PreferredTheme` / 手写 caption 颜色，或标题栏亮暗没有跟随实际主题 |
 | 固定栏分隔线 | `App.xaml` 的 `ChromeHeaderBarStyle` / `ChromeFooterBarStyle` 与各页固定栏 | `docs/agents/ui-baseline.md`、`docs/agents/ui-conventions.md` | 各页硬编码不同颜色或粗细，或在滚动内容、卡片之间滥加横线 |
 | 底部输入框 | `App.xaml` 的 `ComposerTextBoxStyle` / `ComposerControlMinHeight` | 待办页、对话页、界面基线 | 两个输入框各自硬编码高度、字体或内边距，发送状态按钮切换时布局跳动 |
@@ -32,8 +33,9 @@
 | 界面行为 | 当前 XAML 与 code-behind | `docs/agents/ui-baseline.md`、`CHANGELOG.md` | 把应用内遮罩写成原生轻触关闭，或沿用已删除的关闭方式 |
 | UI Automation 标识 | `AutomationProperties.AutomationId` 与代码赋值 | `docs/agents/ui-baseline.md` | 控件改名后基线仍保留旧 ID |
 | 无障碍名称与状态 | XAML/代码中的 `AutomationProperties` 与运行时 UIA 树 | `docs/agents/ui-design-reference.md`、`docs/agents/ui-baseline.md` | 图标按钮无 Name、输入框/列表无明确名称、重复行操作缺少对象名、动态状态没有 LiveSetting |
-| 开源与第三方组件 | `src/WithWindows.App/Assets/Notices/third-party-notices.json` 与 `scripts/prepare-third-party-notices.ps1` | `THIRD_PARTY_NOTICES.txt`、设置页关于区、发布产物 `Assets/Notices/Licenses` | 组件版本或许可证过期、把 Windows App SDK 二进制误写成 MIT、许可原文未随包分发 |
+| 开源与第三方组件 | `src/WithWindows.App/Assets/Notices/third-party-notices.json`、应用项目版本与实际 `obj/project.assets.json` | `THIRD_PARTY_NOTICES.txt`、设置页关于区、发布产物 `Assets/Notices/Licenses` | `with-windows` 版本未随 csproj 更新；脚本从缓存选 latest 而不是实际依赖图；组件版本或许可证过期；把 Windows App SDK 二进制误写成 MIT；许可原文未随包分发 |
 | 截图与图片 | `docs/images/` 下的实际文件 | `README.md`、`docs/agents/ui-baseline.md` | 截图清单漏页面，或正文写“四张”但目录已有六张 |
+| 应用图标与横幅 | `assets/icon.svg` 与 `scripts/generate-icons.ps1` | `scripts/IconGen/IconGen.csproj`、`assets/banner-light.svg` / `banner-dark.svg`、`src/WithWindows.App/Assets/with-windows.ico`、`README.md` | 图标改了但 ICO 或深浅横幅仍是旧图；遗漏 Inkscape 前置条件；脚本写出未被引用的 PNG |
 | 构建命令 | 项目文件与仓库脚本 | `AGENTS.md`、`docs/development.md`、`docs/agents/development-workflow.md` | 漏 `-p:Platform=x64`，或把 Debug / Release 输出路径混用 |
 
 ## 每次改动后的重点检查
@@ -57,6 +59,7 @@ rg -n "<Version>|v$verPattern|$verPattern" src/WithWindows.App/WithWindows.App.c
 - `CHANGELOG.md` 有 `## [v$ver]` 章节，发布日期与发布时一致；
 - 安装器注释、发布工作流和 Release 资产名没有硬编码旧版本；
 - 本地手动发布路径与 CI 路径分开说明：本机 Inno Setup 在 `%LOCALAPPDATA%\Programs\Inno Setup 6`，GitHub Runner 在 `C:\Program Files (x86)\Inno Setup 6`；
+- CI 与发布工作流都先显式还原并以 `--no-restore` 构建，单文件发布前执行 `SelfContained=true` 与 `PublishSingleFile=true` 的专用还原；`setup-dotnet` 读取 `global.json`，Action 固定到提交 SHA，Inno Setup 固定到明确版本；
 - `release.yml` 无论是否发布都校验格式、构建完整解决方案并跑测试，再按“版本是否有对应 tag”决定是否产出发布资产；
 - `ci.yml` 仍只负责 PR / 手动校验，不与 `main` 上的发布重复。
 
@@ -119,13 +122,14 @@ rg -n "%APPDATA%|config.json|todos.json|sample-content.json|scheduled-tasks|chat
 - 程序目录只放程序与资源，用户数据仍全部位于 `%APPDATA%\WithWindows\`；
 - 安装器不直接写用户数据，卸载不删除 `%APPDATA%\WithWindows\`；
 - 自启项、快捷方式和安装目录行为与 `installer/WithWindows.iss` 一致。
+- 升级前检测 `Local\WithWindows.SingleInstance`：`0.13.0` 及更新版本通过 `--exit` 优雅退出，旧版本运行中会中止安装并提示先从托盘退出，不强制结束进程且不改写用户数据。
 
 ### 五、切换页、主题与托盘
 
 先查实现，再同步文档：
 
 ```powershell
-rg -n "SwitchTitle|DisplaySwitchGroup|ThemeSwitchGroup|DisplayGroupSubtitle|ThemeGroupSubtitle|ThemeSchedule|ThemeWallpaper|SwitchGroupExpanderStyle|SettingsCardStyle|HotkeyBox_display_mode|HotkeyBox_theme_toggle|ThemeLightTime|ThemeDarkTime|TraySwitchMenu|TrayItemSwitchDisplay|TrayItemSwitchTheme|TrayIconStyleCard|TrayIconStyleComboBox|ResolveTray|ApplyIconStyle" src/WithWindows.App docs/agents/ui-baseline.md
+rg -n "SwitchTitle|DisplaySwitchGroup|ThemeSwitchGroup|DisplayGroupSubtitle|ThemeGroupSubtitle|ThemeSchedule|ThemeWallpaper|SwitchGroupExpanderStyle|SettingsCardStyle|HotkeyBox_display_mode|HotkeyBox_theme_toggle|ThemeLightTime|ThemeDarkTime|TraySwitchMenu|TrayItemSwitchDisplay|TrayItemSwitchTheme|TrayIconStyleComboBox|ResolveTray|ApplyIconStyle" src/WithWindows.App docs/agents/ui-baseline.md
 rg -n "AppsUseLightTheme|SystemUsesLightTheme|WM_SETTINGCHANGE|WallpaperStore|wallpapers" src/WithWindows.Core docs/development.md
 ```
 
@@ -185,9 +189,11 @@ foreach ($file in $files) {
 - [ ] 涉及界面自动化时已运行 `scripts/test-ui-sandbox.ps1`，且宿主机 `WithWindows` 实例仍在运行
 - [ ] `CHANGELOG.md` 的 `## [Unreleased]` 已移动到对应版本章节
 - [ ] csproj 版本、CHANGELOG 标题、Release tag 三者一致
-- [ ] `ci.yml` 与 `release.yml` 的路径、平台、单文件发布参数一致
+- [ ] `ci.yml` 与 `release.yml` 的路径、平台、单文件发布参数、显式还原步骤与固定工具版本一致
 - [ ] 安装器可编译，产物名与文档一致
 - [ ] README、开发文档、界面基线与界面设计/无障碍参考已同步本次行为变化
+- [ ] 修改图标后已运行 `pwsh scripts/generate-icons.ps1`，ICO 与深浅横幅图标内容一致
+- [ ] `ci.yml` 与 `release.yml` 已通过 `scripts/test-published-exe.ps1` 运行 `--smoke` 校验发布产物；`release.yml` 已校验 `SHA256SUMS.txt` 并生成构建来源证明，文档保留未签名说明与 `gh attestation verify` 用法
 - [ ] 历史设计文档没有新增与现状冲突的“当前”描述
 
 ## 典型漂移案例

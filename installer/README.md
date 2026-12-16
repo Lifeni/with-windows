@@ -30,3 +30,14 @@ $ver = [regex]::Match((Get-Content src/WithWindows.App/WithWindows.App.csproj -R
   1. 单文件发布**不会**把 `Content` 复制到 publish 目录；publish 目录里那份 `Assets\` 是 csproj 的 `CopyAssetsToPublish` MSBuild 目标（`AfterTargets="Publish"`）补出来的（仅加 `CopyToPublishDirectory` 不生效），**别把它当冗余删掉**；
   2. 但即使漏了那份副本，单文件 exe 本身也已把 `Assets` 打进包内：运行时 `AppContext.BaseDirectory` 指向解压目录 `%TEMP%\.net\WithWindows\<hash>\`，图标照常可用（实测确认）。
 - `Microsoft.CodeAnalysis.CSharp.Scripting` 及其托管依赖由自包含发布流程打包进单文件 exe，不需要目标机器安装 .NET SDK。
+
+## 升级与验证
+
+- 安装器在写入文件前检查 `Local\WithWindows.SingleInstance`。若安装目录中的版本为 `0.13.0` 或更新且正在运行，会执行已安装程序的 `--exit`，等待其保存草稿、对话与窗口状态并释放互斥体后再覆盖文件。更早版本不支持 `--exit`，检测到仍在运行时会中止安装并提示先从通知区域退出，不强制结束进程。
+- 发布工作流生成 `SHA256SUMS.txt` 后会立即逐项校验，再生成 GitHub 构建来源证明。安装器与便携包仍未做 Authenticode 代码签名；构建来源证明只证明产物来自该仓库的工作流，不替代代码签名。可以用以下命令核验（文件名替换为实际版本）：
+
+```powershell
+gh attestation verify .\with-windows-vX.Y.Z-x64-setup.exe --repo Lifeni/with-windows
+```
+
+`SHA256SUMS.txt` 仍可配合 `Get-FileHash -Algorithm SHA256` 对照下载文件的哈希。

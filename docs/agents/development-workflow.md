@@ -102,13 +102,13 @@ pwsh scripts/test-ui-sandbox.ps1 -WinAppPath C:\Tools\winapp\winapp.exe
 
 调用 `-KeepSandbox` 可保留 Sandbox 供排查，使用 `wsb list` / `wsb stop --id <id>` 结束。
 
-隐藏启动回归（需先关闭现有实例；脚本会让测试实例在检查后自行退出）：
+隐藏启动回归（需先关闭现有实例；脚本读取真实 `%APPDATA%\WithWindows\log.txt`，检查后会用 `Stop-Process -Force` 终止本次启动的实例）：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/test-tray-startup.ps1 -ExePath <WithWindows.exe 路径>
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/test-tray-startup.ps1 -ExePath <WithWindows.exe 路径>
 ```
 
-该启动回归是本机专用诊断脚本，不是自动化 UI 回归的默认入口；需要避免影响宿主机时使用上面的 Sandbox 脚本。
+该启动回归是本机专用诊断脚本，会读取真实用户日志与数据，不是自动化 UI 回归的默认入口；需要隔离时使用上面的 Sandbox 脚本。
 
 选择器依赖 `AutomationProperties.AutomationId`，所以**新增可交互控件必须同时加 AutomationId**。
 
@@ -137,7 +137,7 @@ powershell -ExecutionPolicy Bypass -File scripts/test-tray-startup.ps1 -ExePath 
 
 1. 改 `src/WithWindows.App/WithWindows.App.csproj` 的 `<Version>`，并在 `CHANGELOG.md` 顶部加同版本号的 `## [vX.Y.Z] - 日期` 章节；
 2. push 到 `main`：`release.yml` 始终校验格式、构建完整解决方案并跑测试；发现该版本还没有对应的 `vX.Y.Z` tag 时，再发布自包含单文件 → 编译安装器 → 产出安装器、便携 zip 与 `SHA256SUMS.txt` → 打 tag 并创建 Release。版本号没变时只跳过发布产物；`ci.yml` 只负责 PR 上的构建 + 格式 + 测试 + 发布链路校验，两者触发条件不重叠。
-3. Release 成功后下载与标签对应的安装器并校验 `SHA256SUMS.txt`，关闭当前安装版进程，使用 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` 静默升级，再启动安装版并确认版本号和进程路径。不要创建自动更新任务或常驻升级程序。
+3. Release 成功后下载与标签对应的安装器并校验 `SHA256SUMS.txt`，可用 `gh attestation verify .\with-windows-vX.Y.Z-x64-setup.exe --repo Lifeni/with-windows` 核验 GitHub 构建来源证明；关闭当前安装版进程，使用 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` 静默升级，再启动安装版并确认版本号和进程路径。安装器会在升级前通过 `--exit` 请求 `0.13.0` 及更新版本优雅退出；更早版本运行中会安全中止安装并提示先从托盘退出。不要创建自动更新任务或常驻升级程序。
 
 本地手动出产物（Inno Setup 6；本机是**用户级安装**，不在 `C:\Program Files (x86)`）：
 

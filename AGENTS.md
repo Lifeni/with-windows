@@ -9,7 +9,7 @@ Windows 常驻托盘的工具箱应用：配置驱动的全局热键 → 动作�
 - **平台**：Windows 11 22H2（22621）及以上，仅 x64；未打包 WinUI 3，提供安装器与便携包。
 - **许可证与可见性**：MIT；公开仓库。
 - **发布通道**：应用版本使用 `vX.Y.Z` tag，由 Release workflow 产出安装器、便携包和 `SHA256SUMS.txt`。
-- **数据边界**：运行时数据保存在 `%APPDATA%\WithWindows\`；AI Key 使用 DPAPI 保护；AI 对话内容会发送到用户配置的 OpenAI 兼容端点；C# 脚本在本机应用进程内执行。
+- **数据边界**：运行时数据保存在 `%APPDATA%\WithWindows\`；AI Key 使用 DPAPI 保护；AI 对话内容会发送到用户配置的 OpenAI 兼容端点；C# 脚本由以当前用户权限运行的隐藏 helper 子进程执行，不是沙箱。
 - **文档入口**：`docs/README.md`、`CHANGELOG.md`、`SECURITY.md`、`docs/agents/development-workflow.md`。
 - **最低验证**：x64 构建与单元测试；界面自动化追加 Windows Sandbox UI 冒烟（常规启动、`--tray` 隐藏启动、六页导航、关闭到托盘、托盘一级/二级菜单），发布前再执行真实启动与截图检查。
 - **分支与发布**：功能分支合入 `main`；PR 跑 CI，版本变化或 `v*` tag 触发发布工作流。
@@ -20,7 +20,7 @@ Windows 常驻托盘的工具箱应用：配置驱动的全局热键 → 动作�
 - 仅 x64：构建与测试必须带 `-p:Platform=x64`，RID 固定 `win-x64`
 - 未打包（`WindowsPackageType=None`）；分发用 Inno Setup 安装器
 - C# `latest` + nullable + implicit usings；测试用 xunit
-- 第三方依赖白名单：WindowsAppSDK、WinUIEx、Microsoft.Windows.CsWin32、Markdig、Microsoft.CodeAnalysis.CSharp.Scripting。白名单外一律先问
+- 应用第三方依赖白名单：WindowsAppSDK、Microsoft.Windows.SDK.BuildTools、WinUIEx、Microsoft.Windows.CsWin32、Markdig、Microsoft.CodeAnalysis.CSharp.Scripting；图标辅助脚本 `scripts/IconGen` 单独使用 `System.Drawing.Common`。白名单外一律先问
 - 明确禁止：WPF、Windows Forms、UWP `Windows.UI.*`、WinUI 2、.NET MAUI、Reactor
 
 ## 硬性约束
@@ -60,7 +60,7 @@ dotnet format WithWindows.sln --verify-no-changes --no-restore
 dotnet run --project src/WithWindows.App/WithWindows.App.csproj -p:Platform=x64
 # 隔离 UI 回归（winapp 0.8.0+，默认自动发布当前源码）
 pwsh scripts/test-ui-sandbox.ps1
-# 修改 assets/icon.svg 后重建 README 图片和应用 ICO
+# 修改 assets/icon.svg 后重建应用 ICO 与 README 深 / 浅色横幅（需 Inkscape）
 pwsh scripts/generate-icons.ps1
 # 修改闪电托盘图标后重建深色 / 白色多尺寸 ICO
 pwsh scripts/generate-tray-icons.ps1
@@ -76,7 +76,7 @@ winapp ui screenshot
 
 ```text
 src/WithWindows.App/          未打包 WinUI 3 可执行项目（Views/ Controls/ Services/ Tools/ 与 Assets/）
-src/WithWindows.Core/         纯逻辑类库（Actions/ App/ Chat/ Config/ Diagnostics/ Hotkeys/ Interop/ Samples/ Scheduling/ Theme/ Todos/）
+src/WithWindows.Core/         纯逻辑类库（Actions/ App/ Chat/ Config/ Diagnostics/ Hotkeys/ Interop/ Samples/ Scheduling/ Storage/ Text/ Theme/ Todos/）
 tests/WithWindows.Core.Tests/ 纯 xunit，只引用 Core
 installer/                    Inno Setup 脚本
 docs/agents/                  项目约定分册（见下）
