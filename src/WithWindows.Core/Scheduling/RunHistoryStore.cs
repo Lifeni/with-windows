@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using WithWindows.Core.Diagnostics;
+using WithWindows.Core.Storage;
 
 namespace WithWindows.Core.Scheduling;
 
@@ -208,12 +209,7 @@ public sealed class RunHistoryStore
             try
             {
                 if (mainExists)
-                {
-                    string corrupt = Path
-                        + ".corrupt-"
-                        + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff");
-                    File.Move(Path, corrupt, overwrite: false);
-                }
+                    AtomicFile.QuarantineCorrupt(Path);
 
                 WriteRecovered(loaded);
                 _runs = loaded;
@@ -294,51 +290,10 @@ public sealed class RunHistoryStore
                 && PathSafety.IsWithinDirectory(path, taskLogsRoot));
 
     private void WriteRecovered(List<ScheduledTaskRun> runs)
-    {
-        string? directory = System.IO.Path.GetDirectoryName(Path);
-        if (directory is not null)
-            Directory.CreateDirectory(directory);
-
-        string temp = Path + ".recover.tmp";
-        try
-        {
-            File.WriteAllText(temp, Serialize(runs));
-            File.Move(temp, Path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temp))
-                File.Delete(temp);
-        }
-    }
+        => AtomicFile.WriteRecovered(Path, Serialize(runs));
 
     private void SaveDocument(List<ScheduledTaskRun> runs)
-    {
-        string? directory = System.IO.Path.GetDirectoryName(Path);
-        if (directory is not null)
-            Directory.CreateDirectory(directory);
-
-        string temp = Path + ".tmp";
-        File.WriteAllText(temp, Serialize(runs));
-        try
-        {
-            if (File.Exists(Path))
-                File.Replace(temp, Path, BackupPath, ignoreMetadataErrors: true);
-            else
-                File.Move(temp, Path);
-        }
-        catch (IOException)
-        {
-            if (File.Exists(Path))
-                File.Copy(Path, BackupPath, overwrite: true);
-            File.Move(temp, Path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temp))
-                File.Delete(temp);
-        }
-    }
+        => AtomicFile.WriteWithBackup(Path, Serialize(runs), BackupPath);
 
     private static string Serialize(List<ScheduledTaskRun> runs)
         => JsonSerializer.Serialize(

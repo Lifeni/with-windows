@@ -489,6 +489,10 @@ public static class ScheduledTaskEditorDialog
             DateTimeOffset? runAt = null;
             if (kind == ScheduleKind.Once)
             {
+                DateTimeOffset? originalOnceRunAt =
+                    current?.Schedule.Kind == ScheduleKind.Once
+                        ? current.Schedule.OneTimeRunAt
+                        : null;
                 if (datePicker.Date is not { } date
                     || timePicker.SelectedTime is null)
                 {
@@ -500,13 +504,18 @@ public static class ScheduledTaskEditorDialog
                 DateTime local = DateTime.SpecifyKind(
                     date.Date.Add(selectedTime),
                     DateTimeKind.Unspecified);
-                runAt = new DateTimeOffset(local);
-                if (runAt <= DateTimeOffset.Now)
+                DateTimeOffset selectedRunAt = new(local);
+                bool preserveOriginalOnce = originalOnceRunAt is not null
+                    && date.Date == initialRunAt.Date
+                    && selectedTime == initialRunAt.TimeOfDay;
+                if (selectedRunAt <= DateTimeOffset.Now && !preserveOriginalOnce)
                 {
                     args.Cancel = true;
                     ShowValidation("单次执行时间必须晚于当前时间。");
                     return;
                 }
+
+                runAt = preserveOriginalOnce ? originalOnceRunAt : selectedRunAt;
             }
 
             List<DayOfWeek> weekdays = kind == ScheduleKind.Weekly

@@ -65,7 +65,10 @@ public sealed class ChatAttachmentViewModel
             writer.DetachStream();
             stream.Seek(0);
 
-            var bitmap = new BitmapImage();
+            var bitmap = new BitmapImage
+            {
+                DecodePixelWidth = Math.Clamp(width, 1, 208),
+            };
             await bitmap.SetSourceAsync(stream);
             preview = bitmap;
         }

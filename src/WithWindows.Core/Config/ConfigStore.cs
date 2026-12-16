@@ -1,4 +1,5 @@
 using System.Text.Json;
+using WithWindows.Core.Storage;
 
 namespace WithWindows.Core.Config;
 
@@ -238,7 +239,26 @@ public sealed class ConfigStore
             changed = true;
         }
 
-        int removed = config.Tools.RemoveAll(t => !AppConfig.KnownToolIds.Contains(t.Id));
+        if (config.Chat.BaseUrl is null)
+        {
+            config.Chat.BaseUrl = "";
+            changed = true;
+        }
+
+        if (config.Chat.Model is null)
+        {
+            config.Chat.Model = "";
+            changed = true;
+        }
+
+        if (config.Chat.SystemPrompt is null)
+        {
+            config.Chat.SystemPrompt = "";
+            changed = true;
+        }
+
+        int removed = config.Tools.RemoveAll(t =>
+            t is null || !AppConfig.KnownToolIds.Contains(t.Id));
         changed |= removed > 0;
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -261,25 +281,7 @@ public sealed class ConfigStore
     public void Save(AppConfig config)
     {
         string json = JsonSerializer.Serialize(config, JsonOptions);
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        string temp = Path + ".tmp";
-        File.WriteAllText(temp, json);
-
-        try
-        {
-            if (File.Exists(Path))
-                File.Replace(temp, Path, BackupPath, ignoreMetadataErrors: true);
-            else
-                File.Move(temp, Path);
-        }
-        catch (IOException)
-        {
-            // 少数文件系统不支持 File.Replace：退化为覆盖写（仍保留备份）
-            if (File.Exists(Path))
-                File.Copy(Path, BackupPath, overwrite: true);
-            File.Copy(temp, Path, overwrite: true);
-            File.Delete(temp);
-        }
+        AtomicFile.WriteWithBackup(Path, json, BackupPath);
     }
 
     /// <summary>从 .bak 恢复；解析成功才写回主文件。失败返回 null。</summary>

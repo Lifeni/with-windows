@@ -690,4 +690,48 @@ public class ConfigStoreTests : IDisposable
             TrayIconStyle.LightningThin,
             saved.RootElement.GetProperty("tray").GetProperty("iconStyle").GetString());
     }
+
+    [Fact]
+    public void Load_工具列表含null_过滤空项并补回已知工具()
+    {
+        var store = NewStore();
+        File.WriteAllText(store.Path,
+            """
+            {
+              "version": 7,
+              "tools": [null]
+            }
+            """);
+
+        AppConfig config = store.Load();
+
+        Assert.Equal("notepad", Assert.Single(config.Tools).Id);
+    }
+
+    [Fact]
+    public void Load_聊天字段为null_归一化为空并保留主动清空语义()
+    {
+        var store = NewStore();
+        File.WriteAllText(store.Path,
+            """
+            {
+              "version": 7,
+              "chat": {
+                "baseUrl": null,
+                "model": null,
+                "systemPrompt": null
+              }
+            }
+            """);
+
+        AppConfig config = store.Load();
+
+        Assert.Equal("", config.Chat.BaseUrl);
+        Assert.Equal("", config.Chat.Model);
+        Assert.Equal("", config.Chat.SystemPrompt);
+        using JsonDocument saved = JsonDocument.Parse(File.ReadAllText(store.Path));
+        Assert.Equal(
+            "",
+            saved.RootElement.GetProperty("chat").GetProperty("systemPrompt").GetString());
+    }
 }

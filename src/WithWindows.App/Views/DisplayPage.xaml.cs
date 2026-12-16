@@ -130,7 +130,6 @@ public sealed partial class DisplayPage : Page
         UpdateModeAvailability();
         UpdateDisplaySubtitle();
         Host.SaveConfig();
-        Host.ReloadBindings();
     }
 
     /// <summary>
@@ -415,7 +414,17 @@ public sealed partial class DisplayPage : Page
                 config.LightWallpaper = importedPath;
             else
                 config.DarkWallpaper = importedPath;
-            host.SaveConfig();
+            if (!host.SaveConfig())
+            {
+                if (isLight)
+                    config.LightWallpaper = oldPath;
+                else
+                    config.DarkWallpaper = oldPath;
+                WallpaperStore.DeleteOwned(importedPath, AppPaths.WallpapersDirectory);
+                importedPath = null;
+                throw new IOException("配置保存失败，已保留原壁纸。");
+            }
+
             adopted = true;
 
             if (CanTouchUi())
@@ -423,7 +432,17 @@ public sealed partial class DisplayPage : Page
                 CloseWallpaperError();
                 UpdateWallpaperStatus();
             }
-            WallpaperStore.DeleteOwned(oldPath, AppPaths.WallpapersDirectory);
+            string? otherThemePath = isLight
+                ? config.DarkWallpaper
+                : config.LightWallpaper;
+            if (!string.Equals(
+                    oldPath,
+                    otherThemePath,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                WallpaperStore.DeleteOwned(oldPath, AppPaths.WallpapersDirectory);
+            }
+
             host.Log.Info(
                 $"已设置{(isLight ? "亮色" : "暗色")}模式壁纸：{importedPath}");
         }
@@ -456,7 +475,14 @@ public sealed partial class DisplayPage : Page
 
         config.LightWallpaper = null;
         config.DarkWallpaper = null;
-        Host.SaveConfig();
+        if (!Host.SaveConfig())
+        {
+            config.LightWallpaper = lightPath;
+            config.DarkWallpaper = darkPath;
+            ShowWallpaperError("保存配置失败，已保留当前壁纸。");
+            return;
+        }
+
         CloseWallpaperError();
         UpdateWallpaperStatus();
 

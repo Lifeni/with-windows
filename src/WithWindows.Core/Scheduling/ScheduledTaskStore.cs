@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using WithWindows.Core.Storage;
 
 namespace WithWindows.Core.Scheduling;
 
@@ -214,12 +215,7 @@ public sealed class ScheduledTaskStore
             try
             {
                 if (mainExists)
-                {
-                    string corrupt = Path
-                        + ".corrupt-"
-                        + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff");
-                    File.Move(Path, corrupt, overwrite: false);
-                }
+                    AtomicFile.QuarantineCorrupt(Path);
 
                 WriteRecovered(backup);
                 _tasks = backup;
@@ -290,62 +286,24 @@ public sealed class ScheduledTaskStore
 
     private void WriteRecovered(List<ScheduledTask> tasks)
     {
-        string? directory = System.IO.Path.GetDirectoryName(Path);
-        if (directory is not null)
-            Directory.CreateDirectory(directory);
-
         string json = JsonSerializer.Serialize(
             new ScheduledTaskDocument
             {
                 Tasks = tasks.Select(ScheduledTaskClone.Task).ToList(),
             },
             JsonOptions);
-        string temp = Path + ".recover.tmp";
-        try
-        {
-            File.WriteAllText(temp, json);
-            File.Move(temp, Path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temp))
-                File.Delete(temp);
-        }
+        AtomicFile.WriteRecovered(Path, json);
     }
 
     private void SaveDocument(List<ScheduledTask> tasks)
     {
-        string? directory = System.IO.Path.GetDirectoryName(Path);
-        if (directory is not null)
-            Directory.CreateDirectory(directory);
-
-        string temp = Path + ".tmp";
         string json = JsonSerializer.Serialize(
             new ScheduledTaskDocument
             {
                 Tasks = tasks.Select(ScheduledTaskClone.Task).ToList(),
             },
             JsonOptions);
-        File.WriteAllText(temp, json);
-
-        try
-        {
-            if (File.Exists(Path))
-                File.Replace(temp, Path, BackupPath, ignoreMetadataErrors: true);
-            else
-                File.Move(temp, Path);
-        }
-        catch (IOException)
-        {
-            if (File.Exists(Path))
-                File.Copy(Path, BackupPath, overwrite: true);
-            File.Move(temp, Path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temp))
-                File.Delete(temp);
-        }
+        AtomicFile.WriteWithBackup(Path, json, BackupPath);
     }
 
     private void EnsureWritable()

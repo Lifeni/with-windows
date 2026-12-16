@@ -40,7 +40,18 @@ public static class ThirdPartyNoticesDialog
                 DefaultButton = ContentDialogButton.Close,
             };
             AutomationProperties.SetAutomationId(dialog, "ThirdPartyNoticesDialog");
-            await App.ShowDialogAsync(dialog);
+            void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+                => scene.Resize();
+
+            xamlRoot.Changed += OnXamlRootChanged;
+            try
+            {
+                await App.ShowDialogAsync(dialog);
+            }
+            finally
+            {
+                xamlRoot.Changed -= OnXamlRootChanged;
+            }
         }
         catch (Exception ex)
         {
@@ -59,17 +70,24 @@ public static class ThirdPartyNoticesDialog
         // 留出对话框内边距后，内容区最大按 480 DIP 计算，避免右侧被裁切。
         double contentWidth = Math.Clamp(xamlRoot.Size.Width - 320, 340, 480);
         double layoutWidth = contentWidth - 24;
+        double currentLayoutWidth = layoutWidth;
+        var resizeActions = new List<Action<double>>
+        {
+            width => currentLayoutWidth = width,
+        };
         var panel = new StackPanel
         {
             Width = layoutWidth,
             Spacing = 8,
         };
+        resizeActions.Add(width => panel.Width = width);
 
         var intro = new StackPanel
         {
             Width = layoutWidth - 8,
             Spacing = 2,
         };
+        resizeActions.Add(width => intro.Width = Math.Max(0, width - 8));
         foreach (string line in new[]
         {
             "With Windows 以 MIT 许可证发布。",
@@ -98,10 +116,17 @@ public static class ThirdPartyNoticesDialog
 
             foreach (ThirdPartyComponent component in group)
                 panel.Children.Add(
-                    BuildComponentExpander(component, licenseRoot, layoutWidth));
+                    BuildComponentExpander(
+                        component,
+                        licenseRoot,
+                        layoutWidth,
+                        resizeActions,
+                        () => currentLayoutWidth));
         }
 
         var fullNoticeText = CreateSelectableText(layoutWidth - 64);
+        resizeActions.Add(width =>
+            fullNoticeText.MaxWidth = Math.Max(240, width - 64));
         AutomationProperties.SetAutomationId(fullNoticeText, "ThirdPartyNoticesFullText");
         AutomationProperties.SetName(fullNoticeText, "完整第三方声明");
         var fullNoticeView = CreateReadOnlyTextView(fullNoticeText);
@@ -157,13 +182,29 @@ public static class ThirdPartyNoticesDialog
             IsTabStop = false,
         };
         AutomationProperties.SetAutomationId(scroll, "ThirdPartyNoticesScroll");
-        return new Scene(scroll);
+        return new Scene(
+            scroll,
+            () =>
+            {
+                double width = Math.Clamp(
+                    xamlRoot.Size.Width - 320,
+                    340,
+                    480) - 24;
+                foreach (Action<double> resize in resizeActions)
+                    resize(width);
+                scroll.MaxHeight = Math.Clamp(
+                    xamlRoot.Size.Height - 200,
+                    240,
+                    600);
+            });
     }
 
     private static Expander BuildComponentExpander(
         ThirdPartyComponent component,
         string licenseRoot,
-        double contentWidth)
+        double contentWidth,
+        List<Action<double>> resizeActions,
+        Func<double> currentLayoutWidth)
     {
         var header = new StackPanel
         {
@@ -211,6 +252,11 @@ public static class ThirdPartyNoticesDialog
             IsExpanded = false,
             Style = (Style)Application.Current.Resources["CardExpanderStyle"],
         };
+        resizeActions.Add(width =>
+        {
+            header.Width = Math.Max(260, width - 56);
+            expander.Width = Math.Max(0, width - 8);
+        });
         expander.Expanding += (_, _) => chevron.RenderTransform = new RotateTransform { Angle = 180 };
         expander.Collapsed += (_, _) => chevron.RenderTransform = new RotateTransform { Angle = 0 };
         AutomationProperties.SetAutomationId(expander, "ThirdPartyNotice_" + component.Id);
@@ -257,7 +303,10 @@ public static class ThirdPartyNoticesDialog
             {
                 try
                 {
-                    var textBlock = CreateSelectableText(contentWidth - 64);
+                    var textBlock = CreateSelectableText(
+                        currentLayoutWidth() - 64);
+                    resizeActions.Add(width =>
+                        textBlock.MaxWidth = Math.Max(240, width - 64));
                     textBlock.Text = ThirdPartyNoticeCatalog.ReadLicenseText(component, licenseRoot);
                     AutomationProperties.SetAutomationId(
                         textBlock,
@@ -358,5 +407,5 @@ public static class ThirdPartyNoticesDialog
         }
     }
 
-    private sealed record Scene(ScrollViewer Scroll);
+    private sealed record Scene(ScrollViewer Scroll, Action Resize);
 }

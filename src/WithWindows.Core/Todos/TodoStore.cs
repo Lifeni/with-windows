@@ -1,4 +1,5 @@
 using System.Text.Json;
+using WithWindows.Core.Storage;
 
 namespace WithWindows.Core.Todos;
 
@@ -27,6 +28,9 @@ public sealed class TodoStore
 
     /// <summary>启动时主文件与备份都无法读取时的错误说明。</summary>
     public string? LastLoadError { get; private set; }
+
+    /// <summary>存储处于损坏且无法恢复的故障态时禁止继续写入，避免覆盖最后的有效备份。</summary>
+    public bool CanWrite { get; private set; } = true;
 
     /// <summary>待办发生变化后触发；事件在写盘完成后、锁之外触发。</summary>
     public event EventHandler? Changed;
@@ -129,6 +133,10 @@ public sealed class TodoStore
         bool changed;
         lock (_gate)
         {
+            if (!CanWrite)
+                throw new InvalidOperationException(
+                    LastLoadError ?? "待办文件处于只读故障态，不能保存修改。");
+
             List<TodoItem> next = _items.Select(Clone).ToList();
             changed = mutation(next);
             if (!changed)
@@ -144,10 +152,28 @@ public sealed class TodoStore
 
     private void LoadFromDisk()
     {
+        CanWrite = true;
         if (TryLoad(Path, out List<TodoItem> loaded))
         {
             _items = loaded;
             return;
+        }
+
+        bool mainExists = File.Exists(Path);
+        if (mainExists)
+        {
+            try
+            {
+                AtomicFile.QuarantineCorrupt(Path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                CanWrite = false;
+                if (TryLoad(BackupPath, out loaded))
+                    _items = loaded;
+                LastLoadError = $"待办主文件损坏且无法隔离，已保留原文件和备份：{ex.Message}";
+                return;
+            }
         }
 
         if (TryLoad(BackupPath, out loaded))
@@ -159,14 +185,18 @@ public sealed class TodoStore
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                CanWrite = false;
                 LastLoadError = $"待办已从备份读取，但恢复主文件失败：{ex.Message}";
             }
 
             return;
         }
 
-        if (File.Exists(Path) || File.Exists(BackupPath))
+        if (mainExists || File.Exists(BackupPath))
+        {
+            CanWrite = false;
             LastLoadError = "待办文件损坏，且没有可用备份；已从空列表开始。";
+        }
     }
 
     private static bool TryLoad(string path, out List<TodoItem> items)
@@ -205,27 +235,7 @@ public sealed class TodoStore
     {
         var document = new TodoDocument { Items = items.Select(Clone).ToList() };
         string json = JsonSerializer.Serialize(document, JsonOptions);
-        string? directory = System.IO.Path.GetDirectoryName(Path);
-        if (directory is not null)
-            Directory.CreateDirectory(directory);
-
-        string temp = Path + ".tmp";
-        File.WriteAllText(temp, json);
-
-        try
-        {
-            if (File.Exists(Path))
-                File.Replace(temp, Path, BackupPath, ignoreMetadataErrors: true);
-            else
-                File.Move(temp, Path);
-        }
-        catch (IOException)
-        {
-            if (File.Exists(Path))
-                File.Copy(Path, BackupPath, overwrite: true);
-            File.Copy(temp, Path, overwrite: true);
-            File.Delete(temp);
-        }
+        AtomicFile.WriteWithBackup(Path, json, BackupPath);
     }
 
     private static TodoItem Clone(TodoItem item) => new()

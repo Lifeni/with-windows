@@ -73,7 +73,7 @@ public sealed class ScheduledTaskHost : IDisposable
                 return;
             }
 
-            ProcessDueAndArmLocked(DateTimeOffset.UtcNow);
+            ProcessDueSafelyLocked();
         }
     }
 
@@ -105,23 +105,28 @@ public sealed class ScheduledTaskHost : IDisposable
                 || _processingDue)
                 return;
 
-            _processingDue = true;
-            bool armed = false;
-            try
-            {
-                ProcessDueAndArmLocked(DateTimeOffset.UtcNow);
-                armed = true;
-            }
-            catch (Exception ex)
-            {
-                _host.Log.Error($"C# 脚本处理到期计划失败：{ex}");
-            }
-            finally
-            {
-                _processingDue = false;
-                if (!armed)
-                    ArmNextLocked(DateTimeOffset.UtcNow);
-            }
+            ProcessDueSafelyLocked();
+        }
+    }
+
+    private void ProcessDueSafelyLocked()
+    {
+        _processingDue = true;
+        bool armed = false;
+        try
+        {
+            ProcessDueAndArmLocked(DateTimeOffset.UtcNow);
+            armed = true;
+        }
+        catch (Exception ex)
+        {
+            _host.Log.Error($"C# 脚本处理到期计划失败：{ex}");
+        }
+        finally
+        {
+            _processingDue = false;
+            if (!armed)
+                ArmNextLocked(DateTimeOffset.UtcNow);
         }
     }
 

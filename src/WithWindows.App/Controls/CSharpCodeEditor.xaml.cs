@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using WithWindows.Core.Scheduling;
+using WithWindows.Core.Text;
 
 namespace WithWindows.Controls;
 
@@ -112,7 +113,7 @@ public sealed partial class CSharpCodeEditor : UserControl
         try
         {
             string rawText = GetRawDocumentText();
-            string text = TrimFinalParagraphMark(rawText);
+            string text = RichEditText.TrimFinalParagraphMark(rawText);
             int selectionStart = Editor.Document.Selection.StartPosition;
             int selectionEnd = Editor.Document.Selection.EndPosition;
             Editor.Document.BatchDisplayUpdates();
@@ -197,20 +198,11 @@ public sealed partial class CSharpCodeEditor : UserControl
     }
 
     private string GetDocumentText()
-        => TrimFinalParagraphMark(GetRawDocumentText());
+        => RichEditText.TrimFinalParagraphMark(GetRawDocumentText());
 
     private string GetRawDocumentText()
     {
         Editor.Document.GetText(TextGetOptions.None, out string text);
-        return text;
-    }
-
-    private static string TrimFinalParagraphMark(string text)
-    {
-        if (text.EndsWith("\r\n", StringComparison.Ordinal))
-            return text[..^2];
-        if (text.EndsWith('\r') || text.EndsWith('\n'))
-            return text[..^1];
         return text;
     }
 

@@ -100,6 +100,9 @@ public sealed class AppHost : IDisposable
     /// <summary>已有实例收到「再次启动」请求时要执行的动作（由 App 在创建主窗口后注入）。</summary>
     public Action? ActivationRequested { get; set; }
 
+    /// <summary>已有实例收到「升级退出」请求时要执行的动作（由 App 在创建主窗口后注入）。</summary>
+    public Action? ExitRequested { get; set; }
+
     /// <summary>宿主是否正在退出；UI 线程上的延迟回调据此避免访问已释放的资源。</summary>
     public bool IsShuttingDown => _shuttingDown;
 
@@ -192,11 +195,26 @@ public sealed class AppHost : IDisposable
     {
         while (!_shuttingDown)
         {
-            // 超时返回 false 只代表「这一轮没人启动」，不能当成退出条件——否则线程 500 ms 后就没了
-            if (!_singleInstance.WaitForActivation(500))
+            // 超时返回 None 只代表「这一轮没有请求」，不能当成退出条件——否则线程 500 ms 后就没了
+            InstanceSignal signal = _singleInstance.WaitForSignal(500);
+            if (signal == InstanceSignal.None)
                 continue;
             if (_shuttingDown)
                 break;
+
+            if (signal == InstanceSignal.Exit)
+            {
+                try
+                {
+                    ExitRequested?.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"处理升级退出请求失败：{ex.Message}");
+                }
+
+                break;
+            }
 
             try
             {
@@ -252,16 +270,18 @@ public sealed class AppHost : IDisposable
         }
     }
 
-    /// <summary>保存配置到磁盘；失败只记日志，不打断界面操作。</summary>
-    public void SaveConfig()
+    /// <summary>保存配置到磁盘；失败记日志并返回 false，供需要事务边界的调用方决定是否继续清理。</summary>
+    public bool SaveConfig()
     {
         try
         {
             Store.Save(Config);
+            return true;
         }
         catch (Exception ex)
         {
             Log.Error($"配置保存失败：{ex.Message}");
+            return false;
         }
     }
 

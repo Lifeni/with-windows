@@ -1,3 +1,4 @@
+using System.Text.Json;
 using WithWindows.Core.Todos;
 
 namespace WithWindows.Core.Tests;
@@ -121,6 +122,70 @@ public class TodoStoreTests : IDisposable
 
         TodoItem item = Assert.Single(NewStore().GetAll());
         Assert.Equal("保留我", item.Title);
+    }
+
+    [Fact]
+    public void Load_恢复后保留有效备份并可再次恢复()
+    {
+        TodoStore store = NewStore();
+        store.Add("保留我", DateTimeOffset.UnixEpoch);
+        store.Add("后一项", DateTimeOffset.UnixEpoch.AddMinutes(1));
+        File.WriteAllText(store.Path, "{ 坏");
+
+        Assert.Equal("保留我", Assert.Single(NewStore().GetAll()).Title);
+        using (JsonDocument backup = JsonDocument.Parse(
+            File.ReadAllText(store.BackupPath)))
+        {
+            Assert.Equal(
+                "保留我",
+                backup.RootElement.GetProperty("items")[0].GetProperty("title").GetString());
+        }
+
+        File.WriteAllText(store.Path, "{ 再次坏");
+
+        Assert.Equal("保留我", Assert.Single(NewStore().GetAll()).Title);
+        Assert.Equal(
+            2,
+            Directory.GetFiles(_dir, "todos.json.corrupt-*").Length);
+    }
+
+    [Fact]
+    public void Load_主备都损坏_进入只读故障态并保留备份()
+    {
+        TodoStore store = NewStore();
+        store.Add("保留我", DateTimeOffset.UnixEpoch);
+        store.Add("后一项", DateTimeOffset.UnixEpoch.AddMinutes(1));
+        File.WriteAllText(store.Path, "{ 坏");
+        File.WriteAllText(store.BackupPath, "{ 备份也坏");
+
+        TodoStore recovered = NewStore();
+
+        Assert.False(recovered.CanWrite);
+        Assert.Throws<InvalidOperationException>(() =>
+            recovered.Add("不能写入", DateTimeOffset.UnixEpoch));
+        Assert.Contains("备份也坏", File.ReadAllText(recovered.BackupPath));
+        Assert.Single(Directory.GetFiles(_dir, "todos.json.corrupt-*"));
+    }
+
+    [Fact]
+    public void Load_从备份恢复但主文件无法写回_进入只读并保留备份()
+    {
+        TodoStore store = NewStore();
+        store.Add("保留我", DateTimeOffset.UnixEpoch);
+        store.Add("后一项", DateTimeOffset.UnixEpoch.AddMinutes(1));
+        File.Delete(store.Path);
+        Directory.CreateDirectory(store.Path);
+
+        TodoStore recovered = NewStore();
+
+        Assert.False(recovered.CanWrite);
+        Assert.Throws<InvalidOperationException>(() =>
+            recovered.Add("不能写入", DateTimeOffset.UnixEpoch));
+        using JsonDocument backup = JsonDocument.Parse(
+            File.ReadAllText(recovered.BackupPath));
+        Assert.Equal(
+            "保留我",
+            backup.RootElement.GetProperty("items")[0].GetProperty("title").GetString());
     }
 
     [Fact]

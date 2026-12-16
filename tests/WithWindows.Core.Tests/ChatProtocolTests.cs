@@ -321,4 +321,24 @@ public class ChatProtocolTests
         Assert.Equal(ChatStreamEventKind.Content, result.Kind);
         Assert.Equal("完整回答", result.Text);
     }
+
+    [Fact]
+    public async Task Create_系统提示为null_按空提示发送()
+    {
+        using HttpRequestMessage request = ChatRequestFactory.Create(
+            new ChatSettings
+            {
+                BaseUrl = "https://example.test/v1",
+                Model = "demo",
+                SystemPrompt = null!,
+            },
+            "",
+            [new ChatMessage(ChatRole.User, "你好")]);
+
+        string json = await request.Content!.ReadAsStringAsync();
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement messages = document.RootElement.GetProperty("messages");
+        Assert.Equal(1, messages.GetArrayLength());
+        Assert.Equal("user", messages[0].GetProperty("role").GetString());
+    }
 }

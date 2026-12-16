@@ -155,6 +155,8 @@ public sealed partial class ScheduledTasksPage : Page
                 return;
 
             _coordinator.SaveTask(task);
+            if (!IsLoaded || XamlRoot is null)
+                return;
             ErrorBar.IsOpen = false;
             Reload();
         }
@@ -186,6 +188,8 @@ public sealed partial class ScheduledTasksPage : Page
                 return;
 
             _coordinator.SaveTask(updated);
+            if (!IsLoaded || XamlRoot is null)
+                return;
             ErrorBar.IsOpen = false;
             Reload();
         }
@@ -294,6 +298,8 @@ public sealed partial class ScheduledTasksPage : Page
                 return;
 
             await _coordinator.DeleteTaskAsync(id);
+            if (!IsLoaded || XamlRoot is null)
+                return;
             ErrorBar.IsOpen = false;
             Reload();
         }

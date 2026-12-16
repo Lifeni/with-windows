@@ -35,6 +35,8 @@ public sealed partial class ChatPage : Page
         new(AppPaths.ChatAttachmentsDirectory);
 
     private CancellationTokenSource? _requestCts;
+    private Task? _activeSendTask;
+    private IDisposable? _shutdownRegistration;
     private ScheduledTask? _pendingScriptProposal;
     private ChatMessageViewModel? _pendingScriptProposalMessage;
     private string _apiKey = "";
@@ -67,6 +69,8 @@ public sealed partial class ChatPage : Page
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         LogInfo($"AI 页 Loaded：initialized={_initialized}");
+        _shutdownRegistration ??=
+            App.RegisterShutdownFinalizer(FinalizeForShutdownAsync);
         if (_initializingSession)
             return;
 
@@ -189,14 +193,21 @@ public sealed partial class ChatPage : Page
             return;
 
         e.Handled = true;
+        Task sendTask = SendAsync();
+        _activeSendTask = sendTask;
         try
         {
-            await SendAsync();
+            await sendTask;
         }
         catch (Exception ex)
         {
             LogError($"AI 输入发送失败：{ex.GetType().Name}");
             ShowError("发送失败，请稍后重试。");
+        }
+        finally
+        {
+            if (ReferenceEquals(_activeSendTask, sendTask))
+                _activeSendTask = null;
         }
     }
 
@@ -563,7 +574,7 @@ public sealed partial class ChatPage : Page
             {
                 _pendingScriptProposal = task;
                 _pendingScriptProposalMessage = assistant;
-                assistant.Content = AppendAssistantStatus(
+                assistant.Content = ChatResponseText.AppendStatus(
                     assistant.Content,
                     $"已生成脚本草案「{task.Name}」。返回 AI 对话页后确认添加。");
                 assistant.IsMarkdown = true;
@@ -579,7 +590,7 @@ public sealed partial class ChatPage : Page
         catch (Exception ex)
         {
             host.Log.Error($"AI 脚本提案处理失败：{ex.Message}");
-            assistant.Content = AppendAssistantStatus(
+            assistant.Content = ChatResponseText.AppendStatus(
                 assistant.Content,
                 "AI 返回的脚本草案无效，本次未添加。");
             assistant.IsMarkdown = true;
@@ -620,7 +631,7 @@ public sealed partial class ChatPage : Page
                 task);
             if (!confirmed)
             {
-                assistant.Content = AppendAssistantStatus(
+                assistant.Content = ChatResponseText.AppendStatus(
                     assistant.Content,
                     $"已生成脚本草案「{task.Name}」，但尚未添加。");
                 assistant.IsMarkdown = true;
@@ -632,7 +643,7 @@ public sealed partial class ChatPage : Page
                 throw new InvalidOperationException("脚本调度器尚未就绪。");
 
             scheduler.SaveTask(task);
-            assistant.Content = AppendAssistantStatus(
+            assistant.Content = ChatResponseText.AppendStatus(
                 assistant.Content,
                 $"已添加脚本「{task.Name}」。\n\n"
                 + $"执行计划：{ScheduledTaskDisplayFormatter.ScheduleText(task)}。"
@@ -648,7 +659,7 @@ public sealed partial class ChatPage : Page
         catch (Exception ex)
         {
             host.Log.Error($"AI 脚本提案处理失败：{ex.Message}");
-            assistant.Content = AppendAssistantStatus(
+            assistant.Content = ChatResponseText.AppendStatus(
                 assistant.Content,
                 "AI 返回的脚本草案无效，本次未添加。");
             assistant.IsMarkdown = true;
@@ -657,13 +668,6 @@ public sealed partial class ChatPage : Page
                 ShowError($"无法添加 AI 生成的脚本：{ex.Message}");
         }
     }
-
-    private static string AppendAssistantStatus(
-        string current,
-        string status)
-        => string.IsNullOrWhiteSpace(current)
-            ? status
-            : current.TrimEnd() + "\n\n" + status;
 
     private void HandleRequestFailure(
         ChatMessageViewModel assistant,
@@ -852,8 +856,8 @@ public sealed partial class ChatPage : Page
         try
         {
             List<ChatMessage> messages = BuildHistory();
-            if (markStoppedResponse && _isSending)
-                MarkLastAssistantStopped(messages, stoppedAssistantContent);
+            if (markStoppedResponse)
+                ChatResponseText.MarkStopped(messages, stoppedAssistantContent);
 
             _historyStore.Save(new ChatSession
             {
@@ -863,34 +867,39 @@ public sealed partial class ChatPage : Page
         }
         catch (Exception ex)
         {
-            LogError($"AI 会话保存失败：{ex.GetType().Name}");
+            App.Host?.Log.Error($"AI 会话保存失败：{ex.GetType().Name}");
         }
     }
 
-    private static void MarkLastAssistantStopped(
-        List<ChatMessage> messages,
-        string? contentOverride)
+    private async Task FinalizeForShutdownAsync()
     {
-        const string marker = "（已停止）";
-        if (messages.Count > 0
-            && messages[^1] is { Role: ChatRole.Assistant } assistant)
+        Task? activeSend = _activeSendTask;
+        bool interrupted = activeSend is { IsCompleted: false } || _isSending;
+        try
         {
-            string content = contentOverride ?? assistant.Content;
-            if (string.IsNullOrWhiteSpace(content))
-                content = marker;
-            else if (!content.EndsWith(marker, StringComparison.Ordinal))
-                content += "\n\n" + marker;
-
-            messages[^1] = assistant with { Content = content };
-            return;
+            _requestCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
         }
 
-        string stoppedContent = string.IsNullOrWhiteSpace(contentOverride)
-            ? marker
-            : contentOverride.EndsWith(marker, StringComparison.Ordinal)
-                ? contentOverride
-                : contentOverride + "\n\n" + marker;
-        messages.Add(new ChatMessage(ChatRole.Assistant, stoppedContent));
+        if (activeSend is not null)
+        {
+            try
+            {
+                await activeSend.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (TimeoutException)
+            {
+                App.Host?.Log.Info("退出前等待 AI 请求收尾超时，保存当前已收到内容。");
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        if (_initialized)
+            SaveSession(markStoppedResponse: interrupted);
     }
 
     private void ShowError(string message)

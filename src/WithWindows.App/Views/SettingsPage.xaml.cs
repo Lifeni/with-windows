@@ -65,18 +65,40 @@ public sealed partial class SettingsPage : Page
         if (_initializing)
             return;
 
+        bool requested = AutoStartToggle.IsOn;
         try
         {
-            if (AutoStartToggle.IsOn)
+            if (requested)
                 AutoStart.Enable();
             else
                 AutoStart.Disable();
 
-            AutoStartStateText.Text = AutoStartToggle.IsOn ? "开" : "关";
-            Host?.Log.Info($"开机自启已{(AutoStartToggle.IsOn ? "开启" : "关闭")}");
+            AutoStartStateText.Text = requested ? "开" : "关";
+            Host?.Log.Info($"开机自启已{(requested ? "开启" : "关闭")}");
         }
         catch (Exception ex)
         {
+            bool actual;
+            try
+            {
+                actual = AutoStart.IsEnabled();
+            }
+            catch
+            {
+                actual = !requested;
+            }
+
+            _initializing = true;
+            try
+            {
+                AutoStartToggle.IsOn = actual;
+                AutoStartStateText.Text = actual ? "开" : "关";
+            }
+            finally
+            {
+                _initializing = false;
+            }
+
             Host?.Log.Error($"开机自启设置失败：{ex.Message}");
         }
     }

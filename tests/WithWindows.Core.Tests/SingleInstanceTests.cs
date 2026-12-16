@@ -54,4 +54,32 @@ public class SingleInstanceTests
 
         Assert.True(owner.WaitForActivation(millisecondsTimeout: 1000));
     }
+
+    [Fact]
+    public void SignalExit_第二个实例能请求退出并在释放后接管互斥体()
+    {
+        string suffix = Guid.NewGuid().ToString("N");
+        string mutexName = $@"Local\WithWindows.Test.{suffix}";
+        string eventName = $@"Local\WithWindows.Test.Activate.{suffix}";
+        using var owner = new SingleInstance(mutexName, eventName);
+        Assert.True(owner.Owned);
+
+        SingleInstance? second = null;
+        var thread = new Thread(() =>
+        {
+            second = new SingleInstance(mutexName, eventName);
+            second.SignalExit();
+        });
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
+
+        Assert.NotNull(second);
+        Assert.False(second!.Owned);
+        Assert.Equal(InstanceSignal.Exit, owner.WaitForSignal(2000));
+
+        owner.Release();
+        Assert.True(second.WaitForOwnership(1000));
+        Assert.True(second.Owned);
+        second.Dispose();
+    }
 }

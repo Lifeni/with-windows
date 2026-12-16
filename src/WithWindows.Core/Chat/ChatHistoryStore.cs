@@ -1,4 +1,5 @@
 using System.Text.Json;
+using WithWindows.Core.Storage;
 
 namespace WithWindows.Core.Chat;
 
@@ -13,59 +14,78 @@ public sealed class ChatHistoryStore
 
     public string Path { get; }
     public string BackupPath => Path + ".bak";
+    public bool CanWrite { get; private set; } = true;
+
+    private bool _readOnly;
 
     public ChatHistoryStore(string path) => Path = path;
 
     public ChatSession Load()
     {
-        if (!File.Exists(Path))
-            return new ChatSession();
-
-        if (TryLoad(Path, out ChatSession? session))
+        bool mainExists = File.Exists(Path);
+        if (mainExists && TryLoad(Path, out ChatSession? session))
             return session!;
+
+        if (mainExists)
+        {
+            try
+            {
+                AtomicFile.QuarantineCorrupt(Path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                MarkReadOnly();
+                throw new InvalidDataException(
+                    $"AI 会话主文件损坏且无法隔离，已保留原文件和备份：{ex.Message}",
+                    ex);
+            }
+        }
 
         if (File.Exists(BackupPath) && TryLoad(BackupPath, out session))
         {
             ChatSession recovered = session!;
-            Save(recovered);
+            try
+            {
+                Save(recovered);
+            }
+            catch (Exception ex)
+            {
+                MarkReadOnly();
+                throw new InvalidDataException(
+                    $"AI 会话已从备份读取，但恢复主文件失败，已保留备份：{ex.Message}",
+                    ex);
+            }
+
             return recovered;
         }
 
+        if (!mainExists && !File.Exists(BackupPath))
+            return new ChatSession();
+
+        MarkReadOnly();
         throw new InvalidDataException("AI 会话 JSON 解析失败，且没有可用备份。");
     }
 
     public void Save(ChatSession session)
     {
+        if (_readOnly)
+            throw new InvalidOperationException("AI 会话文件处于只读故障态，不能保存。");
+
         session.Version = ChatSession.CurrentVersion;
         if (session.UpdatedAt == default)
             session.UpdatedAt = DateTimeOffset.Now;
 
         string json = JsonSerializer.Serialize(session, JsonOptions);
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        string temp = Path + ".tmp";
-        File.WriteAllText(temp, json);
-
-        try
-        {
-            if (File.Exists(Path))
-                File.Replace(temp, Path, BackupPath, ignoreMetadataErrors: true);
-            else
-                File.Move(temp, Path);
-        }
-        catch (IOException)
-        {
-            if (File.Exists(Path))
-                File.Copy(Path, BackupPath, overwrite: true);
-            File.Copy(temp, Path, overwrite: true);
-            File.Delete(temp);
-        }
+        AtomicFile.WriteWithBackup(Path, json, BackupPath);
     }
 
     public void Clear()
     {
-        DeleteIfExists(Path);
-        DeleteIfExists(BackupPath);
-        DeleteIfExists(Path + ".tmp");
+        AtomicFile.DeleteIfExists(Path);
+        AtomicFile.DeleteIfExists(BackupPath);
+        AtomicFile.DeleteIfExists(Path + ".tmp");
+        _readOnly = false;
+        CanWrite = true;
     }
 
     private static bool TryLoad(string path, out ChatSession? session)
@@ -76,30 +96,42 @@ public sealed class ChatHistoryStore
             session = JsonSerializer.Deserialize<ChatSession>(
                 File.ReadAllText(path),
                 JsonOptions);
-            if (session is null)
+            if (session is null
+                || session.Version != ChatSession.CurrentVersion
+                || session.Messages is null
+                || session.Messages.Any(message => message is null
+                    || !Enum.IsDefined(message.Role)
+                    || message.Content is null
+                    || message.Attachments is null
+                    || message.Attachments.Any(attachment =>
+                        attachment is null
+                        || !Guid.TryParseExact(attachment.Id, "N", out _)
+                        || string.IsNullOrWhiteSpace(attachment.DisplayName)
+                        || !ChatAttachmentStore.IsSupportedMimeType(attachment.MimeType)
+                        || attachment.ByteLength is < 0 or > ChatAttachmentStore.MaxBytes
+                        || attachment.Width <= 0
+                        || attachment.Height <= 0)))
+            {
                 return false;
+            }
 
             session.Version = ChatSession.CurrentVersion;
-            session.Messages ??= [];
             if (session.UpdatedAt == default)
                 session.UpdatedAt = DateTimeOffset.Now;
             return true;
         }
-        catch (Exception ex) when (ex is IOException or JsonException)
+        catch (Exception ex) when (ex is IOException
+            or UnauthorizedAccessException
+            or JsonException)
         {
             return false;
         }
     }
 
-    private static void DeleteIfExists(string path)
+    private void MarkReadOnly()
     {
-        try
-        {
-            if (File.Exists(path))
-                File.Delete(path);
-        }
-        catch (IOException)
-        {
-        }
+        _readOnly = true;
+        CanWrite = false;
     }
+
 }

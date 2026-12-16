@@ -15,6 +15,8 @@ public sealed record ProcessedChatImage(
 public static class ChatImageProcessor
 {
     private const int MaxSourceBytes = 50 * 1024 * 1024;
+    public const int MaxDimension = 8192;
+    public const long MaxPixels = 32_000_000;
 
     public static async Task<ProcessedChatImage> PrepareAsync(
         byte[] source,
@@ -29,9 +31,13 @@ public static class ChatImageProcessor
 
         cancellationToken.ThrowIfCancellationRequested();
         (int sourceWidth, int sourceHeight) = await ReadDimensionsAsync(source);
+        bool exceedsPixelLimit = sourceWidth > MaxDimension
+            || sourceHeight > MaxDimension
+            || (long)sourceWidth * sourceHeight > MaxPixels;
 
         string normalizedMime = NormalizeMimeType(mimeType);
         if (!forceTranscode
+            && !exceedsPixelLimit
             && source.Length <= ChatAttachmentStore.MaxBytes
             && ChatAttachmentStore.IsSupportedMimeType(normalizedMime))
         {
@@ -46,7 +52,7 @@ public static class ChatImageProcessor
         foreach (int scale in scales)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            (uint width, uint height) = ScaleDimensions(sourceWidth, sourceHeight, scale);
+            (uint width, uint height) = FitDimensions(sourceWidth, sourceHeight, scale);
             byte[] png = await EncodeAsync(
                 source,
                 width,
@@ -64,7 +70,7 @@ public static class ChatImageProcessor
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 (uint width, uint height) =
-                    ScaleDimensions(sourceWidth, sourceHeight, scale);
+                    FitDimensions(sourceWidth, sourceHeight, scale);
                 byte[] jpeg = await EncodeAsync(
                     source,
                     width,
@@ -116,7 +122,7 @@ public static class ChatImageProcessor
             ScaledWidth = width,
             ScaledHeight = height,
         };
-        SoftwareBitmap bitmap = await decoder.GetSoftwareBitmapAsync(
+        using SoftwareBitmap bitmap = await decoder.GetSoftwareBitmapAsync(
             BitmapPixelFormat.Bgra8,
             BitmapAlphaMode.Premultiplied,
             transform,
@@ -163,15 +169,34 @@ public static class ChatImageProcessor
         return bytes;
     }
 
-    private static (uint Width, uint Height) ScaleDimensions(
+    internal static (uint Width, uint Height) FitDimensions(
         int width,
         int height,
         int percent)
     {
-        double factor = percent / 100d;
-        return (
-            (uint)Math.Max(1, Math.Round(width * factor)),
-            (uint)Math.Max(1, Math.Round(height * factor)));
+        double limitFactor = Math.Min(
+            1d,
+            Math.Min(
+                (double)MaxDimension / width,
+                (double)MaxDimension / height));
+        limitFactor = Math.Min(
+            limitFactor,
+            Math.Sqrt((double)MaxPixels / ((double)width * height)));
+        double scale = limitFactor * (percent / 100d);
+
+        uint resultWidth = (uint)Math.Max(1d, Math.Floor(width * scale));
+        uint resultHeight = (uint)Math.Max(1d, Math.Floor(height * scale));
+        while ((long)resultWidth * resultHeight > MaxPixels)
+        {
+            if (resultWidth >= resultHeight && resultWidth > 1)
+                resultWidth--;
+            else if (resultHeight > 1)
+                resultHeight--;
+            else
+                break;
+        }
+
+        return (resultWidth, resultHeight);
     }
 
     private static string NormalizeMimeType(string mimeType)

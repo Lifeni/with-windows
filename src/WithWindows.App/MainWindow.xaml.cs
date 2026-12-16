@@ -731,27 +731,37 @@ public sealed partial class MainWindow : Window
     /// 因此这里再排一轮 UI 队列，并捕获所有托管异常后强制结束进程。
     /// </summary>
     public void RequestExitFromTray()
+        => QueueExit(skipRunningScriptsPrompt: false, "托盘退出流程");
+
+    /// <summary>安装器升级前请求退出；不弹脚本确认框，但仍执行完整的数据收尾。</summary>
+    public void RequestExitFromUpdate()
+    {
+        App.Host?.Log.Info("收到升级退出请求");
+        QueueExit(skipRunningScriptsPrompt: true, "升级退出流程");
+    }
+
+    private void QueueExit(bool skipRunningScriptsPrompt, string label)
     {
         if (!DispatcherQueue.TryEnqueue(async () =>
             {
                 try
                 {
-                    await ExitApplicationAsync();
+                    await ExitApplicationAsync(skipRunningScriptsPrompt);
                 }
                 catch (Exception ex)
                 {
-                    App.Host?.Log.Error($"托盘退出流程异常：{ex}");
+                    App.Host?.Log.Error($"{label}异常：{ex}");
                     Environment.Exit(1);
                 }
             }))
         {
-            App.Host?.Log.Error("无法排队执行退出流程，直接结束进程。");
+            App.Host?.Log.Error($"无法排队执行{label}，直接结束进程。");
             Environment.Exit(1);
         }
     }
 
     /// <summary>真正退出应用；先等待所有后台回调与脚本停止。</summary>
-    public async Task ExitApplicationAsync()
+    public async Task ExitApplicationAsync(bool skipRunningScriptsPrompt = false)
     {
         if (_exiting || _exitRequested)
             return;
@@ -761,41 +771,48 @@ public sealed partial class MainWindow : Window
         {
             if (App.Scheduler?.HasActiveTasks == true)
             {
-                if (_isHiddenToTray || Core.Interop.WindowInterop.IsMinimized(Hwnd))
+                if (skipRunningScriptsPrompt)
                 {
-                    try
-                    {
-                        ShowWindow();
-                    }
-                    catch (Exception ex)
-                    {
-                        App.Host?.Log.Error($"退出前唤出窗口失败：{ex.Message}");
-                    }
-                }
-
-                await Task.Yield();
-
-                if (Content.XamlRoot is not { } xamlRoot)
-                {
-                    App.Host?.Log.Error("有脚本正在运行，但主窗口尚未挂载，无法显示退出确认。");
-                    // 用户已从托盘明确请求退出；无法展示确认时也必须完成退出，
-                    // 否则会留下一个点了“退出”却没有反应的常驻进程。
+                    App.Host?.Log.Info("退出应用：升级退出将停止正在运行的脚本");
                 }
                 else
                 {
-                    var dialog = new ContentDialog
+                    if (_isHiddenToTray || Core.Interop.WindowInterop.IsMinimized(Hwnd))
                     {
-                        XamlRoot = xamlRoot,
-                        Title = "脚本正在运行",
-                        Content = "退出 With Windows 将停止所有正在运行的脚本。",
-                        PrimaryButtonText = "停止并退出",
-                        CloseButtonText = "取消",
-                        DefaultButton = ContentDialogButton.Close,
-                    };
-                    if (await App.ShowDialogAsync(dialog) != ContentDialogResult.Primary)
+                        try
+                        {
+                            ShowWindow();
+                        }
+                        catch (Exception ex)
+                        {
+                            App.Host?.Log.Error($"退出前唤出窗口失败：{ex.Message}");
+                        }
+                    }
+
+                    await Task.Yield();
+
+                    if (Content.XamlRoot is not { } xamlRoot)
                     {
-                        _exitRequested = false;
-                        return;
+                        App.Host?.Log.Error("有脚本正在运行，但主窗口尚未挂载，无法显示退出确认。");
+                        // 用户已从托盘明确请求退出；无法展示确认时也必须完成退出，
+                        // 否则会留下一个点了“退出”却没有反应的常驻进程。
+                    }
+                    else
+                    {
+                        var dialog = new ContentDialog
+                        {
+                            XamlRoot = xamlRoot,
+                            Title = "脚本正在运行",
+                            Content = "退出 With Windows 将停止所有正在运行的脚本。",
+                            PrimaryButtonText = "停止并退出",
+                            CloseButtonText = "取消",
+                            DefaultButton = ContentDialogButton.Close,
+                        };
+                        if (await App.ShowDialogAsync(dialog) != ContentDialogResult.Primary)
+                        {
+                            _exitRequested = false;
+                            return;
+                        }
                     }
                 }
             }

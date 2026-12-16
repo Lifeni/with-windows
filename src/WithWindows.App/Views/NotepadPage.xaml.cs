@@ -12,6 +12,7 @@ using Windows.Storage.Pickers;
 using Windows.System;
 using Windows.UI.Core;
 using WithWindows.Core.Config;
+using WithWindows.Core.Text;
 using WithWindows.Services;
 
 // Microsoft.UI.Dispatching 与 Windows.System 都有 DispatcherQueueTimer，这里明确用 WinUI 的那个
@@ -40,6 +41,7 @@ public sealed partial class NotepadPage : Page
     private const double DefaultFontSize = 14;
 
     private NotepadDraft? _draft;
+    private IDisposable? _shutdownRegistration;
     private DispatcherQueueTimer? _clock;
     private bool _loading;
 
@@ -101,6 +103,8 @@ public sealed partial class NotepadPage : Page
             _focusWindow.Activated += OnWindowActivated;
         }
 
+        _shutdownRegistration ??=
+            App.RegisterShutdownFinalizer(FinalizeForShutdownAsync);
         FocusEditor();
     }
 
@@ -142,6 +146,14 @@ public sealed partial class NotepadPage : Page
 
         _clock?.Stop();
         _draft?.Flush();
+        _shutdownRegistration?.Dispose();
+        _shutdownRegistration = null;
+    }
+
+    private Task FinalizeForShutdownAsync()
+    {
+        _draft?.Flush();
+        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -182,7 +194,7 @@ public sealed partial class NotepadPage : Page
 
             _caretPlaced = true;
             Editor.Document.GetText(TextGetOptions.None, out string text);
-            int end = text.TrimEnd('\r').Length;   // 与字符数同一口径：结尾段落标记不算正文
+            int end = RichEditText.TrimFinalParagraphMark(text).Length;   // 与字符数同一口径：结尾段落标记不算正文
             Editor.Document.Selection.SetRange(end, end);
         });
     }
@@ -251,7 +263,7 @@ public sealed partial class NotepadPage : Page
     /// <summary>字符数：只在文本变化时计算，避免每次移动光标都整篇取文。</summary>
     private void UpdateCount(string text)
     {
-        string content = text.TrimEnd('\r');   // 富文本末尾总有一个段落标记，不计入字符数
+        string content = RichEditText.TrimFinalParagraphMark(text);   // 富文本末尾总有一个段落标记，不计入字符数
         StatusCount.Text = $"{content.Length} 个字符";
     }
 
@@ -487,7 +499,7 @@ public sealed partial class NotepadPage : Page
             return;
 
         Editor.Document.Selection.GetText(TextGetOptions.None, out string selected);
-        if (string.Equals(selected.TrimEnd('\r'), needle, Comparison))
+        if (string.Equals(RichEditText.TrimFinalParagraphMark(selected), needle, Comparison))
             Editor.Document.Selection.SetText(TextSetOptions.None, ReplaceBox.Text);
 
         FindNext(forward: true);
@@ -524,6 +536,10 @@ public sealed partial class NotepadPage : Page
     private async void OnSaveAsClick(object sender, RoutedEventArgs e)
     {
         Breadcrumb("另存为");
+        if (!IsLoaded || XamlRoot is null || App.MainWindow is not { } window)
+            return;
+
+        string content = ReadAllText();
         try
         {
             var picker = new FileSavePicker();
@@ -533,19 +549,21 @@ public sealed partial class NotepadPage : Page
             // 未打包应用必须先把选择器与窗口关联，否则 PickSaveFileAsync 会失败
             WinRT.Interop.InitializeWithWindow.Initialize(
                 picker,
-                WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow!));
+                WinRT.Interop.WindowNative.GetWindowHandle(window));
 
             StorageFile? file = await picker.PickSaveFileAsync();
             if (file is null)
                 return;
 
-            string content = ReadAllText();
             await FileIO.WriteTextAsync(file, content);
-            StatusCount.Text = $"{content.Length} 个字符（已另存为 {file.Name}）";
+            if (IsLoaded && XamlRoot is not null)
+                StatusCount.Text = $"{content.Length} 个字符（已另存为 {file.Name}）";
         }
         catch (Exception ex)
         {
-            StatusCount.Text = $"另存为失败：{ex.Message}";
+            App.Host?.Log.Error($"记事另存为失败：{ex.Message}");
+            if (IsLoaded && XamlRoot is not null)
+                StatusCount.Text = $"另存为失败：{ex.Message}";
         }
     }
 
@@ -567,7 +585,7 @@ public sealed partial class NotepadPage : Page
     private string ReadAllText()
     {
         Editor.Document.GetText(TextGetOptions.None, out string text);
-        return text.TrimEnd('\r');
+        return RichEditText.TrimFinalParagraphMark(text);
     }
 
     private void OnEditorPointerWheel(object sender, PointerRoutedEventArgs e)

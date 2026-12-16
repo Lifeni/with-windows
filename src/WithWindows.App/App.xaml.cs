@@ -48,6 +48,8 @@ public partial class App : Application
     private bool _restarting;
     private readonly SemaphoreSlim _shutdownGate = new(1, 1);
     private static readonly SemaphoreSlim DialogGate = new(1, 1);
+    private readonly object _shutdownFinalizerGate = new();
+    private readonly List<Func<Task>> _shutdownFinalizers = [];
     private bool _shutdownCompleted;
 
     public App()
@@ -70,6 +72,12 @@ public partial class App : Application
         string[] commandLineArgs = Environment.GetCommandLineArgs();
         if (ScriptHelperHost.TryRun(commandLineArgs))
             return;
+
+        if (commandLineArgs.Contains("--exit", StringComparer.OrdinalIgnoreCase))
+        {
+            RequestRunningInstanceExit();
+            return;
+        }
 
         if (commandLineArgs.Contains("--smoke", StringComparer.OrdinalIgnoreCase))
         {
@@ -181,6 +189,7 @@ public partial class App : Application
             host.Log.Info("再次启动：唤出主窗口");
             mainWindow.ShowCurrentPage();
         });
+        host.ExitRequested = mainWindow.RequestExitFromUpdate;
         host.StartActivationListener();
 
         // 开机自启项补上隐藏启动参数（旧版本 / 安装器写的是裸路径）
@@ -298,6 +307,24 @@ public partial class App : Application
         Current.Exit();
     }
 
+    /// <summary>安装器升级前请求已运行实例优雅退出，并等待互斥体释放。</summary>
+    private static void RequestRunningInstanceExit()
+    {
+        using var single = new SingleInstance();
+        if (!single.Owned)
+        {
+            single.SignalExit();
+            if (!single.WaitForOwnership(15_000))
+            {
+                System.Diagnostics.Debug.WriteLine("等待已有实例退出超时。");
+                Environment.Exit(1);
+                return;
+            }
+        }
+
+        Current.Exit();
+    }
+
     /// <summary>
     /// 冒烟检查：加载配置并按配置注册热键，返回结果后退出；不抢单实例、不创建窗口。
     /// WinExe 无控制台，结果写入日志文件。
@@ -361,6 +388,49 @@ public partial class App : Application
             ? app.ShutdownCoreAsync()
             : Task.CompletedTask;
 
+    /// <summary>注册退出前需要完成的数据收尾；返回的令牌用于页面卸载时解除注册。</summary>
+    public static IDisposable? RegisterShutdownFinalizer(Func<Task> finalizer)
+    {
+        ArgumentNullException.ThrowIfNull(finalizer);
+        return Current is App app ? app.RegisterShutdownFinalizerCore(finalizer) : null;
+    }
+
+    private IDisposable RegisterShutdownFinalizerCore(Func<Task> finalizer)
+    {
+        lock (_shutdownFinalizerGate)
+            _shutdownFinalizers.Add(finalizer);
+        return new ShutdownFinalizerRegistration(
+            () => UnregisterShutdownFinalizer(finalizer));
+    }
+
+    private void UnregisterShutdownFinalizer(Func<Task> finalizer)
+    {
+        lock (_shutdownFinalizerGate)
+            _shutdownFinalizers.Remove(finalizer);
+    }
+
+    private async Task RunShutdownFinalizersAsync()
+    {
+        Func<Task>[] finalizers;
+        lock (_shutdownFinalizerGate)
+        {
+            finalizers = [.. _shutdownFinalizers];
+            _shutdownFinalizers.Clear();
+        }
+
+        foreach (Func<Task> finalizer in finalizers)
+        {
+            try
+            {
+                await finalizer();
+            }
+            catch (Exception ex)
+            {
+                _host?.Log.Error($"退出前数据收尾失败：{ex}");
+            }
+        }
+    }
+
     /// <summary>串行显示同一 XamlRoot 上的 ContentDialog，避免 WinUI 重入异常。</summary>
     public static async Task<ContentDialogResult> ShowDialogAsync(
         ContentDialog dialog)
@@ -395,6 +465,7 @@ public partial class App : Application
             _shutdownCompleted = true;
             _host?.BeginShutdown();
             _scheduledTasks?.BeginShutdown();
+            await RunShutdownFinalizersAsync();
 
             if (_todoReminders is not null)
             {
@@ -538,6 +609,14 @@ public partial class App : Application
         // 页面树已经失效时，Application.Exit() 仍会进入 XAML shutdown 并可能在
         // coreclr.dll 中崩溃。调用方已经完成 ShutdownAsync 并释放窗口、托盘与 AppHost。
         Environment.Exit(0);
+    }
+
+    private sealed class ShutdownFinalizerRegistration(Action unregister) : IDisposable
+    {
+        private Action? _unregister = unregister;
+
+        public void Dispose()
+            => Interlocked.Exchange(ref _unregister, null)?.Invoke();
     }
 
 }

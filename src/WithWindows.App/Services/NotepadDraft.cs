@@ -57,10 +57,13 @@ public sealed class NotepadDraft : IDisposable
             return;
 
         _debounce.Stop();
+        string path = AppPaths.NotepadDraftPath;
+        string temp = path + ".tmp";
         try
         {
             Directory.CreateDirectory(AppPaths.DataRoot);
-            File.WriteAllText(AppPaths.NotepadDraftPath, _pending);
+            File.WriteAllText(temp, _pending);
+            File.Move(temp, path, overwrite: true);
             _dirty = false;
         }
         catch (IOException)
@@ -69,6 +72,20 @@ public sealed class NotepadDraft : IDisposable
         }
         catch (UnauthorizedAccessException)
         {
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temp))
+                    File.Delete(temp);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 

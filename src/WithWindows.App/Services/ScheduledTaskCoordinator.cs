@@ -82,15 +82,9 @@ public sealed class ScheduledTaskCoordinator : IDisposable
                 current =>
                 {
                     current.Name = task.Name;
-                    current.Schedule = new TaskSchedule
-                    {
-                        Kind = task.Schedule.Kind,
-                        OneTimeRunAt = task.Schedule.OneTimeRunAt,
-                        TimeOfDay = task.Schedule.TimeOfDay,
-                        DaysOfWeek = [.. task.Schedule.DaysOfWeek],
-                        DayOfMonth = task.Schedule.DayOfMonth,
-                        OneTimeConsumedAt = task.Schedule.OneTimeConsumedAt,
-                    };
+                    current.Schedule = ScheduledTaskEditPolicy.MergeEditable(
+                        current.Schedule,
+                        task.Schedule);
                     current.ScriptText = task.ScriptText;
                     current.TimeoutSeconds = task.TimeoutSeconds;
                 },

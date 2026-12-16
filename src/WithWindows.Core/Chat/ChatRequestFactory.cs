@@ -16,7 +16,7 @@ public static class ChatRequestFactory
         bool allowScriptProposal = false)
     {
         var effective = new List<ChatMessage>();
-        string systemPrompt = settings.SystemPrompt.Trim();
+        string systemPrompt = (settings.SystemPrompt ?? "").Trim();
         if (!string.IsNullOrWhiteSpace(systemPrompt))
         {
             if (allowScriptProposal)
@@ -59,7 +59,7 @@ public static class ChatRequestFactory
 
         var payload = new Dictionary<string, object?>
         {
-            ["model"] = settings.Model.Trim(),
+            ["model"] = (settings.Model ?? "").Trim(),
             ["messages"] = requestMessages,
             ["stream"] = true,
         };

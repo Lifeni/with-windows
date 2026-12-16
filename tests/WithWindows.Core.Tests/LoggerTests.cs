@@ -58,4 +58,15 @@ public class LoggerTests : IDisposable
         Logger.Null.Info("丢弃");
         Logger.Null.Error("丢弃");
     }
+
+    [Fact]
+    public void Write_释放后继续记录_不抛异常()
+    {
+        var logger = Logger.Open(_dir);
+        logger.Dispose();
+
+        Exception? error = Record.Exception(() => logger.Info("释放后的日志"));
+
+        Assert.Null(error);
+    }
 }
