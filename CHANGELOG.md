@@ -22,6 +22,7 @@
 
 ### 依赖
 - 更新 Windows App SDK 组件到 `2.7.2`、Markdig 到 `1.6.0`、Roslyn Scripting 到 `5.13.0`、Windows SDK BuildTools 到 `10.0.28000.3231`、CsWin32 到 `0.3.371`、Test SDK 到 `18.13.0`、xunit 到 `2.9.3`、xunit.runner.visualstudio 到 `4.0.2`；同步许可目录与 `THIRD_PARTY_NOTICES.txt`，NuGet 安全扫描无已知漏洞
+- 将 `.NET SDK` 固定到 `10.0.403`，自包含发布统一使用 `.NET Runtime 10.0.14` 并同步许可版本
 
 ### 测试
 - 新增待办与聊天历史恢复后备份仍可再生、语义损坏回退、主备均损坏只读保护，以及配置空项与空聊天字段自愈测试
