@@ -9,7 +9,7 @@ With Windows 原创部分采用 MIT License，Copyright (c) 2026 With Windows co
 运行时组件
 ----------
 
-1. .NET Runtime 10
+1. .NET Runtime 10.0.14
    License: MIT
    Copyright (c) .NET Foundation and Contributors
    https://dotnet.microsoft.com/
@@ -22,13 +22,13 @@ With Windows 原创部分采用 MIT License，Copyright (c) 2026 With Windows co
    https://dotmorten.github.io/WinUIEx
    完整许可：Assets\Notices\Licenses\winuiex-LICENSE.txt
 
-3. Markdig 1.4.0
+3. Markdig 1.6.0
    License: BSD-2-Clause
    Copyright (c) Alexandre Mutel
    https://xoofx.github.io/markdig
    完整许可：Assets\Notices\Licenses\markdig-LICENSE.txt
 
-4. Microsoft.CodeAnalysis.* 5.9.0
+4. Microsoft.CodeAnalysis.* 5.13.0
    License: MIT
    Copyright (c) Microsoft Corporation
    https://github.com/dotnet/roslyn
@@ -45,7 +45,7 @@ With Windows 原创部分采用 MIT License，Copyright (c) 2026 With Windows co
 Microsoft 组件
 --------------
 
-6. Windows App SDK 2.6.4
+6. Windows App SDK 2.7.2
    License: Microsoft Software License Terms
    Copyright (c) Microsoft Corporation
    https://github.com/microsoft/WindowsAppSDK

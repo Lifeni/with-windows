@@ -7,6 +7,8 @@ param(
     [switch] $KeepRunning
 )
 
+# 本机诊断脚本：直接读取真实 %APPDATA%\WithWindows 日志与数据，并在结束后强制终止本次启动的进程。
+# 自动化 UI 回归请使用 scripts/test-ui-sandbox.ps1。
 $ErrorActionPreference = "Stop"
 
 $resolvedExe = (Resolve-Path -LiteralPath $ExePath).Path

@@ -5,7 +5,7 @@
       "id": "with-windows",
       "group": "application",
       "name": "With Windows",
-      "version": "0.12.1",
+      "version": "0.13.0",
       "license": "MIT",
       "copyright": "Copyright (c) 2026 With Windows contributors",
       "homepage": "https://github.com/Lifeni/with-windows",
@@ -17,6 +17,7 @@
       "group": "runtime",
       "name": ".NET Runtime",
       "version": "10.0.14",
+      "packageId": "Microsoft.NETCore.App.Runtime.win-x64",
       "license": "MIT",
       "copyright": "Copyright (c) .NET Foundation and Contributors",
       "homepage": "https://dotnet.microsoft.com/",
@@ -24,13 +25,13 @@
       "licenseSources": [
         {
           "packageId": "microsoft.netcore.app.runtime.win-x64",
-          "packageVersion": "latest",
+          "packageVersion": "10.0.14",
           "sourcePath": "LICENSE.TXT",
           "targetFile": "dotnet-LICENSE.txt"
         },
         {
           "packageId": "microsoft.netcore.app.runtime.win-x64",
-          "packageVersion": "latest",
+          "packageVersion": "10.0.14",
           "sourcePath": "THIRD-PARTY-NOTICES.TXT",
           "targetFile": "dotnet-THIRD-PARTY-NOTICES.txt"
         }
@@ -41,6 +42,7 @@
       "group": "runtime",
       "name": "WinUIEx",
       "version": "2.9.3",
+      "packageId": "WinUIEx",
       "license": "MIT",
       "copyright": "Copyright (c) Morten Nielsen",
       "homepage": "https://dotmorten.github.io/WinUIEx",
@@ -50,7 +52,8 @@
       "id": "markdig",
       "group": "runtime",
       "name": "Markdig",
-      "version": "1.4.0",
+      "version": "1.6.0",
+      "packageId": "Markdig",
       "license": "BSD-2-Clause",
       "copyright": "Copyright (c) Alexandre Mutel",
       "homepage": "https://xoofx.github.io/markdig",
@@ -60,7 +63,8 @@
       "id": "roslyn",
       "group": "runtime",
       "name": "Microsoft.CodeAnalysis.*",
-      "version": "5.9.0",
+      "version": "5.13.0",
+      "packageId": "Microsoft.CodeAnalysis.CSharp.Scripting",
       "license": "MIT",
       "copyright": "Copyright (c) Microsoft Corporation",
       "homepage": "https://github.com/dotnet/roslyn",
@@ -69,7 +73,7 @@
       "licenseSources": [
         {
           "packageId": "microsoft.codeanalysis.csharp.scripting",
-          "packageVersion": "5.9.0",
+          "packageVersion": "5.13.0",
           "sourcePath": "ThirdPartyNotices.rtf",
           "targetFile": "roslyn-THIRD-PARTY-NOTICES.rtf"
         }
@@ -80,6 +84,7 @@
       "group": "runtime",
       "name": "Microsoft WebView2 SDK Loader",
       "version": "1.0.3719.77",
+      "packageId": "Microsoft.Web.WebView2",
       "license": "BSD-3-Clause",
       "copyright": "Copyright (c) Microsoft Corporation",
       "homepage": "https://aka.ms/webview",
@@ -97,7 +102,8 @@
       "id": "windows-app-sdk",
       "group": "microsoft",
       "name": "Windows App SDK",
-      "version": "2.6.4",
+      "version": "2.7.2",
+      "packageId": "Microsoft.WindowsAppSDK.WinUI",
       "license": "Microsoft Software License Terms",
       "copyright": "Copyright (c) Microsoft Corporation",
       "homepage": "https://github.com/microsoft/WindowsAppSDK",
@@ -105,7 +111,7 @@
       "licenseSources": [
         {
           "packageId": "microsoft.windowsappsdk.winui",
-          "packageVersion": "2.6.4",
+          "packageVersion": "2.7.2",
           "sourcePath": "license.txt",
           "targetFile": "windows-app-sdk-license.txt"
         }

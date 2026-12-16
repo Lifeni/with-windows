@@ -10,10 +10,18 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: 安装 global.json 指定的 .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: 还原依赖
+        run: dotnet restore WithWindows.sln -p:Platform=x64
 
       - name: 构建解决方案（WinUI 3 需要 x64 平台）
-        run: dotnet build WithWindows.sln -c Release -p:Platform=x64
+        run: dotnet build WithWindows.sln -c Release -p:Platform=x64 --no-restore
 
       - name: 校验代码格式
         run: dotnet format WithWindows.sln --verify-no-changes --no-restore --verbosity minimal
@@ -21,9 +29,12 @@ jobs:
       - name: 核心逻辑测试
         run: dotnet test tests/WithWindows.Core.Tests/WithWindows.Core.Tests.csproj -c Release -p:Platform=x64 --no-build
 
+      - name: 还原发布依赖
+        run: dotnet restore src/WithWindows.App/WithWindows.App.csproj -p:Platform=x64 -p:SelfContained=true -p:PublishSingleFile=true
+
       # 发布链路容易在 SDK / WASDK 升级后静默失效（历史上踩过 Assets 与 XBF/PRI 不复制），每次校验一遍
       - name: 校验单文件发布
-        run: dotnet publish src/WithWindows.App/WithWindows.App.csproj -c Release -o dist-check -p:Platform=x64 -p:SelfContained=true -p:PublishSingleFile=true
+        run: dotnet publish src/WithWindows.App/WithWindows.App.csproj -c Release -o dist-check -p:Platform=x64 -p:SelfContained=true -p:PublishSingleFile=true --no-restore
 
       - name: 校验单文件与资源产物
         shell: pwsh
@@ -33,12 +44,16 @@ jobs:
           $size = (Get-Item dist-check/WithWindows.exe).Length / 1MB
           Write-Host "单文件 exe 大小: $([math]::Round($size, 1)) MB"
 
+      - name: 校验单文件产物可启动
+        shell: pwsh
+        run: pwsh scripts/test-published-exe.ps1 -ExePath dist-check/WithWindows.exe
+
       - name: 校验第三方许可文本
         shell: pwsh
         run: pwsh scripts/prepare-third-party-notices.ps1 -Destination dist-check/Assets/Notices/Licenses -Check
 
       - name: 安装 Inno Setup
-        run: choco install innosetup --no-progress -y
+        run: choco install innosetup --version=6.7.1 --no-progress -y --allow-downgrade
 
       - name: 校验安装器可编译
         shell: pwsh

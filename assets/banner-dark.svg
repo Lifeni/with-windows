@@ -8,6 +8,7 @@
   <rect width="1680" height="560" fill="#0e1114"/>
   <rect width="1680" height="560" fill="url(#dots)"/>
   <g transform="translate(88 371) scale(0.109375)">
+    <!-- icon:start -->
 <rect width="1024" height="1024" rx="512" fill="url(#paint0_linear_4767_43)"/>
 <g filter="url(#filter0_d_4767_43)">
 <path d="M543.25 190.734L530.272 186.759C530.272 186.759 540.25 177.5 541 181.5C541.75 185.5 543.25 190.734 543.25 190.734Z" fill="#F4F4F4"/>
@@ -41,6 +42,7 @@
 <stop offset="1" stop-color="#3CD500"/>
 </linearGradient>
 </defs>
+    <!-- icon:end -->
   </g>
   <text x="236" y="430" fill="#eceff3"
     font-family="DejaVu Sans Mono, Consolas, monospace"
