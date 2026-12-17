@@ -16,6 +16,12 @@ $result = [ordered]@{
     Success = $false
     Navigation = @()
     Rows = @()
+    TimerAdded = $false
+    TimerCancelled = $false
+    ScheduledTaskRegistered = $false
+    ScheduledTaskRemoved = $false
+    ScheduledTaskModifiedSynced = $false
+    ScheduledTaskPersisted = $false
     ClosedToTray = $false
     TrayAvailable = $false
     TrayStartupPassed = $false
@@ -64,6 +70,80 @@ function Find-PopupElementById {
             $root = [System.Windows.Automation.AutomationElement]::FromHandle($popup)
             $element = Find-AutomationElementById -Root $root -AutomationId $AutomationId
             if ($null -ne $element) {
+                return $element
+            }
+        }
+
+        if ($TimeoutSeconds -le 0) {
+            return $null
+        }
+
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $deadline)
+
+    return $null
+}
+
+function Add-TimerTaskViaDialog {
+    param([object] $MainWindow)
+
+    $addButton = Find-AutomationElementById `
+        -Root $MainWindow `
+        -AutomationId "QuickTimerAddButton" `
+        -TimeoutSeconds 8
+    if ($null -eq $addButton) {
+        throw "QuickTimerAddButton was not found."
+    }
+
+    Invoke-AutomationElement -Element $addButton -AutomationId "QuickTimerAddButton"
+    $shutdownActionButton = Find-AutomationElementById `
+        -Root $MainWindow `
+        -AutomationId "QuickTimerActionShutdownButton" `
+        -TimeoutSeconds 6
+    if ($null -eq $shutdownActionButton) {
+        throw "QuickTimerEditorDialog did not open with action buttons."
+    }
+
+    $delay30Button = Find-AutomationElementById `
+        -Root $MainWindow `
+        -AutomationId "QuickTimerDelay30Button" `
+        -TimeoutSeconds 4
+    if ($null -eq $delay30Button) {
+        throw "QuickTimerEditorDialog did not show the delay shortcut buttons."
+    }
+
+    $dialogPrimaryButton = Find-AutomationElementById `
+        -Root $MainWindow `
+        -AutomationId "PrimaryButton" `
+        -TimeoutSeconds 4
+    if ($null -eq $dialogPrimaryButton) {
+        throw "QuickTimerEditorDialog PrimaryButton was not found."
+    }
+
+    Invoke-AutomationElement -Element $dialogPrimaryButton -AutomationId "PrimaryButton"
+    $timerRow = Find-AutomationElementByAutomationIdPrefix `
+        -Root $MainWindow `
+        -Prefix "QuickTimerListItem_" `
+        -TimeoutSeconds 5
+    if ($null -eq $timerRow) {
+        throw "Adding a timer did not produce a QuickTimerListItem row."
+    }
+}
+
+function Find-AutomationElementByAutomationIdPrefix {
+    param(
+        [object] $Root,
+        [string] $Prefix,
+        [int] $TimeoutSeconds = 0
+    )
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    do {
+        $elements = $Root.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($element in $elements) {
+            if ($element.Current.AutomationId -like ($Prefix + "*")) {
                 return $element
             }
         }
@@ -228,12 +308,87 @@ function Wait-TrayMenuRows {
     throw "Tray menu rows did not appear: $($missingIds -join ', ')."
 }
 
+function Get-TimerScheduledTasks {
+    $service = New-Object -ComObject Schedule.Service
+    $service.Connect()
+    $folder = $null
+    try {
+        $folder = $service.GetFolder('\').GetFolder('WithWindows').GetFolder('Timers')
+    }
+    catch {
+        return @()
+    }
+
+    $tasks = $folder.GetTasks(1)
+    $items = @()
+    for ($index = 1; $index -le $tasks.Count; $index++) {
+        $task = $tasks.Item($index)
+        $actionPath = ''
+        $actionArguments = ''
+        $actions = $task.Definition.Actions
+        if ($actions.Count -ge 1) {
+            $action = $actions.Item(1)
+            $actionPath = [string]$action.Path
+            $actionArguments = [string]$action.Arguments
+        }
+
+        $triggerStart = ''
+        $triggerEnabled = $false
+        $triggers = $task.Definition.Triggers
+        if ($triggers.Count -ge 1) {
+            $trigger = $triggers.Item(1)
+            $triggerStart = [string]$trigger.StartBoundary
+            $triggerEnabled = [bool]$trigger.Enabled
+        }
+
+        $items += [pscustomobject]@{
+            Name = [string]$task.Name
+            Enabled = [bool]$task.Enabled
+            TriggerEnabled = $triggerEnabled
+            ActionPath = $actionPath
+            ActionArguments = $actionArguments
+            TriggerStart = $triggerStart
+        }
+    }
+
+    return $items
+}
+
+function Update-TimerScheduledTask {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Name,
+
+        [Parameter(Mandatory = $true)]
+        [string] $Arguments,
+
+        [Parameter(Mandatory = $true)]
+        [string] $StartBoundary,
+
+        [Parameter(Mandatory = $true)]
+        [bool] $Enabled
+    )
+
+    $service = New-Object -ComObject Schedule.Service
+    $service.Connect()
+    $folder = $service.GetFolder('\').GetFolder('WithWindows').GetFolder('Timers')
+    $task = $folder.GetTask($Name)
+    $definition = $task.Definition
+    $definition.Actions.Item(1).Path = Join-Path $env:SystemRoot 'System32\shutdown.exe'
+    $definition.Actions.Item(1).Arguments = $Arguments
+    $definition.Triggers.Item(1).StartBoundary = $StartBoundary
+    $definition.Triggers.Item(1).Enabled = $Enabled
+    $definition.Settings.Enabled = $Enabled
+    $null = $folder.RegisterTaskDefinition($Name, $definition, 6, $null, $null, 3, $null)
+}
+
 function Open-TrayMenuAndReadSubmenu {
     param(
         [int] $ProcessId,
         [IntPtr] $TrayWindow,
         [string] $Label,
         [string[]] $TopLevelIds,
+        [string] $SubmenuAutomationId,
         [string[]] $SubmenuIds,
         [int] $Attempts = 6
     )
@@ -252,10 +407,11 @@ function Open-TrayMenuAndReadSubmenu {
                 -RequiredIds $TopLevelIds `
                 -TimeoutSeconds 1)
             $strategies = @("hover", "expand", "click")
+            $strategy = $strategies[($attempt - 1) % $strategies.Count]
             Expand-AutomationSubmenu `
                 -ProcessId $ProcessId `
-                -AutomationId "TraySwitchMenu" `
-                -Strategy $strategies[($attempt - 1) % $strategies.Count]
+                -AutomationId $SubmenuAutomationId `
+                -Strategy $strategy
             $submenuRows = @(Wait-TrayMenuRows `
                 -ProcessId $ProcessId `
                 -Label ($Label + "-submenu") `
@@ -492,6 +648,7 @@ public static class SandboxUiProbe
         [pscustomobject]@{ NavId = "NavItemTodo"; TargetId = "TodoNewInput" },
         [pscustomobject]@{ NavId = "NavItemAi_chat"; TargetId = "ChatInput" },
         [pscustomobject]@{ NavId = "NavItemScheduled"; TargetId = "ScheduledTaskNewButton" },
+        [pscustomobject]@{ NavId = "NavItemTimers"; TargetId = "QuickTimerAddButton" },
         [pscustomobject]@{ NavId = "NavItemDisplay"; TargetId = "DisplaySwitchGroup" },
         [pscustomobject]@{ NavId = "SettingsItem"; TargetId = "DefaultWindowPageComboBox" }
     )
@@ -519,6 +676,137 @@ public static class SandboxUiProbe
             TargetId = $test.TargetId
         })
     }
+
+    $timersNav = Find-AutomationElementById `
+        -Root $mainWindow `
+        -AutomationId "NavItemTimers" `
+        -TimeoutSeconds 5
+    if ($null -eq $timersNav) {
+        throw "Navigation item NavItemTimers was not found for the timer creation check."
+    }
+
+    Invoke-AutomationElement -Element $timersNav -AutomationId "NavItemTimers"
+    Add-TimerTaskViaDialog -MainWindow $mainWindow
+    $result.TimerAdded = $true
+
+    $scheduledTasks = @(Get-TimerScheduledTasks)
+    if ($scheduledTasks.Count -ne 1) {
+        throw "Expected 1 Windows scheduled task after adding a timer, found $($scheduledTasks.Count)."
+    }
+    $scheduledTask = $scheduledTasks[0]
+    if (-not $scheduledTask.Enabled `
+        -or -not $scheduledTask.TriggerEnabled `
+        -or $scheduledTask.ActionPath -notlike '*\shutdown.exe' `
+        -or $scheduledTask.ActionArguments -notmatch '/s\s+/t\s+0' `
+        -or [string]::IsNullOrWhiteSpace($scheduledTask.TriggerStart)) {
+        throw "The Windows scheduled task does not contain the expected shutdown action or trigger."
+    }
+
+    Update-TimerScheduledTask `
+        -Name $scheduledTask.Name `
+        -Arguments "/r /t 0" `
+        -StartBoundary (Get-Date).AddMinutes(45).ToString("yyyy-MM-ddTHH:mm:ss") `
+        -Enabled $false
+    $updatedTask = @(Get-TimerScheduledTasks)[0]
+    if ($updatedTask.ActionArguments -notmatch '/r\s+/t\s+0' `
+        -or $updatedTask.Enabled `
+        -or $updatedTask.TriggerEnabled) {
+        throw "The external task modification did not update and disable the Windows scheduled task."
+    }
+
+    $scheduledNav = Find-AutomationElementById `
+        -Root $mainWindow `
+        -AutomationId "NavItemScheduled" `
+        -TimeoutSeconds 5
+    if ($null -eq $scheduledNav) {
+        throw "Navigation item NavItemScheduled was not found for the external modification check."
+    }
+    Invoke-AutomationElement -Element $scheduledNav -AutomationId "NavItemScheduled"
+    Start-Sleep -Milliseconds 200
+
+    $timersNav = Find-AutomationElementById `
+        -Root $mainWindow `
+        -AutomationId "NavItemTimers" `
+        -TimeoutSeconds 5
+    if ($null -eq $timersNav) {
+        throw "Navigation item NavItemTimers was not found for the external modification check."
+    }
+    Invoke-AutomationElement -Element $timersNav -AutomationId "NavItemTimers"
+
+    $modificationDeadline = (Get-Date).AddSeconds(8)
+    $modifiedRow = $null
+    $restartText = ([string][char]0x91CD) + [char]0x542F
+    $disabledText = ([string][char]0x5DF2) + [char]0x505C + [char]0x7528
+    do {
+        $candidate = Find-AutomationElementByAutomationIdPrefix `
+            -Root $mainWindow `
+            -Prefix "QuickTimerListItem_" `
+            -TimeoutSeconds 0
+        if ($null -ne $candidate `
+            -and $candidate.Current.Name -like ("*" + $restartText + "*") `
+            -and $candidate.Current.Name -like ("*" + $disabledText + "*")) {
+            $modifiedRow = $candidate
+            break
+        }
+
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $modificationDeadline)
+
+    if ($null -eq $modifiedRow) {
+        throw "The Timers page did not synchronize an external task action and disabled state."
+    }
+
+    $result.ScheduledTaskModifiedSynced = $true
+
+    $cancelButton = Find-AutomationElementByAutomationIdPrefix `
+        -Root $mainWindow `
+        -Prefix "QuickTimerCancel_" `
+        -TimeoutSeconds 5
+    if ($null -eq $cancelButton) {
+        throw "The added timer did not expose a cancel button."
+    }
+
+    Invoke-AutomationElement -Element $cancelButton -AutomationId "QuickTimerCancel"
+    $removeDeadline = (Get-Date).AddSeconds(5)
+    do {
+        $remainingRow = Find-AutomationElementByAutomationIdPrefix `
+            -Root $mainWindow `
+            -Prefix "QuickTimerListItem_" `
+            -TimeoutSeconds 0
+        if ($null -eq $remainingRow) {
+            break
+        }
+
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $removeDeadline)
+
+    if ($null -ne $remainingRow) {
+        throw "Cancelling a timer did not remove it from the list."
+    }
+
+    $taskRemovalDeadline = (Get-Date).AddSeconds(5)
+    do {
+        $remainingTasks = @(Get-TimerScheduledTasks)
+        if ($remainingTasks.Count -eq 0) {
+            break
+        }
+
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $taskRemovalDeadline)
+
+    if ($remainingTasks.Count -ne 0) {
+        throw "Cancelling a timer did not remove its Windows scheduled task."
+    }
+
+    $result.ScheduledTaskRemoved = $true
+    $result.TimerCancelled = $true
+    Add-TimerTaskViaDialog -MainWindow $mainWindow
+    $scheduledTasks = @(Get-TimerScheduledTasks)
+    if ($scheduledTasks.Count -ne 1) {
+        throw "Re-adding a timer did not register a Windows scheduled task."
+    }
+
+    $result.ScheduledTaskRegistered = $true
 
     $mainWindowHandle = [IntPtr]$mainWindow.Current.NativeWindowHandle
     try {
@@ -573,6 +861,7 @@ public static class SandboxUiProbe
         "TrayItemTodo",
         "TrayItemAiChat",
         "TrayItemScheduled",
+        "TrayTimerMenu",
         "TraySwitchMenu",
         "TrayItemSettings",
         "TrayItemExit"
@@ -581,15 +870,31 @@ public static class SandboxUiProbe
         "TrayItemSwitchDisplay",
         "TrayItemSwitchTheme"
     )
+    $timerSubmenuIds = @(
+        "TrayTimerItem_0",
+        "TrayTimerManage"
+    )
 
     $firstMenu = Open-TrayMenuAndReadSubmenu `
         -ProcessId $process.Id `
         -TrayWindow $trayWindow `
         -Label "first" `
         -TopLevelIds $topLevelIds `
+        -SubmenuAutomationId "TraySwitchMenu" `
         -SubmenuIds $submenuIds
     $rows.AddRange([object[]]$firstMenu.TopLevel)
     $rows.AddRange([object[]]$firstMenu.Submenu)
+    [SandboxUiProbe]::ClosePopups([uint32]$process.Id)
+    Start-Sleep -Milliseconds 400
+
+    $firstTimerMenu = Open-TrayMenuAndReadSubmenu `
+        -ProcessId $process.Id `
+        -TrayWindow $trayWindow `
+        -Label "first-timer" `
+        -TopLevelIds $topLevelIds `
+        -SubmenuAutomationId "TrayTimerMenu" `
+        -SubmenuIds $timerSubmenuIds
+    $rows.AddRange([object[]]$firstTimerMenu.Submenu)
     [SandboxUiProbe]::ClosePopups([uint32]$process.Id)
     Start-Sleep -Milliseconds 400
 
@@ -598,9 +903,21 @@ public static class SandboxUiProbe
         -TrayWindow $trayWindow `
         -Label "second" `
         -TopLevelIds $topLevelIds `
+        -SubmenuAutomationId "TraySwitchMenu" `
         -SubmenuIds $submenuIds
     $rows.AddRange([object[]]$secondMenu.TopLevel)
     $rows.AddRange([object[]]$secondMenu.Submenu)
+    [SandboxUiProbe]::ClosePopups([uint32]$process.Id)
+    Start-Sleep -Milliseconds 400
+
+    $secondTimerMenu = Open-TrayMenuAndReadSubmenu `
+        -ProcessId $process.Id `
+        -TrayWindow $trayWindow `
+        -Label "second-timer" `
+        -TopLevelIds $topLevelIds `
+        -SubmenuAutomationId "TrayTimerMenu" `
+        -SubmenuIds $timerSubmenuIds
+    $rows.AddRange([object[]]$secondTimerMenu.Submenu)
     [SandboxUiProbe]::ClosePopups([uint32]$process.Id)
 
     $process.Refresh()
@@ -609,11 +926,22 @@ public static class SandboxUiProbe
         throw "WithWindows stopped responding during the UI smoke test."
     }
 
+    $persistedTasks = @(Get-TimerScheduledTasks)
+    if ($persistedTasks.Count -ne 1) {
+        throw "The Windows scheduled task disappeared before the app exited."
+    }
+
     Stop-Process -Id $process.Id -Force
     $process.WaitForExit()
     $process = $null
     Start-Sleep -Milliseconds 500
 
+    $persistedTasks = @(Get-TimerScheduledTasks)
+    if ($persistedTasks.Count -ne 1) {
+        throw "The Windows scheduled task did not persist after the app exited."
+    }
+
+    $result.ScheduledTaskPersisted = $true
     $process = Start-Process `
         -FilePath $AppPath `
         -ArgumentList "--tray" `

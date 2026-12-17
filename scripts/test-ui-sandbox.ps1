@@ -17,6 +17,138 @@ $winapp = $null
 $testSucceeded = $false
 $sandboxStopFailed = $false
 $minimumWinAppVersion = [version]"0.8.0"
+$sandboxWindowMinimizer = $null
+
+if (-not ("SandboxHostWindowMinimizer" -as [type])) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+public sealed class SandboxHostWindowMinimizer : IDisposable
+{
+    private const int SwMinimize = 6;
+    private static readonly HashSet<string> SandboxProcessNames =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "WindowsSandboxRemoteSession",
+            "WindowsSandboxClient",
+            "WindowsSandbox",
+        };
+
+    private readonly HashSet<long> _seenHandles = new HashSet<long>();
+    private readonly Thread _thread;
+    private volatile bool _disposed;
+    private int _minimizedCount;
+
+    public int MinimizedCount
+    {
+        get { return Volatile.Read(ref _minimizedCount); }
+    }
+
+    public SandboxHostWindowMinimizer()
+    {
+        foreach (long handle in GetVisibleSandboxHostWindows())
+        {
+            _seenHandles.Add(handle);
+        }
+
+        _thread = new Thread(Watch)
+        {
+            IsBackground = true,
+            Name = "SandboxHostWindowMinimizer",
+        };
+        _thread.Start();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        if (_thread.IsAlive)
+        {
+            _thread.Join(1000);
+        }
+    }
+
+    private void Watch()
+    {
+        while (!_disposed)
+        {
+            foreach (long handle in GetVisibleSandboxHostWindows())
+            {
+                if (!_seenHandles.Add(handle))
+                {
+                    continue;
+                }
+
+                ShowWindow(new IntPtr(handle), SwMinimize);
+                Interlocked.Increment(ref _minimizedCount);
+            }
+
+            Thread.Sleep(50);
+        }
+    }
+
+    private static List<long> GetVisibleSandboxHostWindows()
+    {
+        var handles = new List<long>();
+        var processNames = new Dictionary<uint, bool>();
+        EnumWindows((window, state) =>
+        {
+            if (!IsWindowVisible(window))
+            {
+                return true;
+            }
+
+            uint processId;
+            GetWindowThreadProcessId(window, out processId);
+            bool isSandboxProcess;
+            if (!processNames.TryGetValue(processId, out isSandboxProcess))
+            {
+                isSandboxProcess = false;
+                try
+                {
+                    string processName =
+                        Process.GetProcessById((int)processId).ProcessName;
+                    isSandboxProcess = SandboxProcessNames.Contains(processName);
+                }
+                catch
+                {
+                }
+
+                processNames[processId] = isSandboxProcess;
+            }
+
+            if (isSandboxProcess)
+            {
+                handles.Add(window.ToInt64());
+            }
+
+            return true;
+        }, IntPtr.Zero);
+        return handles;
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr window, IntPtr state);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr state);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(
+        IntPtr window,
+        out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr window, int command);
+}
+"@
+}
 
 function Resolve-WinApp {
     param(
@@ -174,6 +306,7 @@ try {
     $resultPath = Join-Path $tempDir "ui-smoke-result.json"
 
     $sandboxId = [guid]::NewGuid().ToString()
+    $sandboxWindowMinimizer = [SandboxHostWindowMinimizer]::new()
     & wsb.exe start --id $sandboxId --raw | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to start a dedicated Windows Sandbox."
@@ -234,6 +367,7 @@ try {
         "NavItemTodo",
         "NavItemAi_chat",
         "NavItemScheduled",
+        "NavItemTimers",
         "NavItemDisplay",
         "SettingsItem"
     )
@@ -260,6 +394,7 @@ try {
         "TrayItemTodo",
         "TrayItemAiChat",
         "TrayItemScheduled",
+        "TrayTimerMenu",
         "TraySwitchMenu",
         "TrayItemSettings",
         "TrayItemExit"
@@ -268,10 +403,16 @@ try {
         "TrayItemSwitchDisplay",
         "TrayItemSwitchTheme"
     )
+    $timerSubmenuIds = @(
+        "TrayTimerItem_0",
+        "TrayTimerManage"
+    )
     $firstRows = @($result.Rows | Where-Object Label -eq "first")
     $secondRows = @($result.Rows | Where-Object Label -eq "second")
     $firstSubmenuRows = @($result.Rows | Where-Object Label -eq "first-submenu")
     $secondSubmenuRows = @($result.Rows | Where-Object Label -eq "second-submenu")
+    $firstTimerRows = @($result.Rows | Where-Object Label -eq "first-timer-submenu")
+    $secondTimerRows = @($result.Rows | Where-Object Label -eq "second-timer-submenu")
 
     foreach ($id in $topLevelIds) {
         if (@($firstRows | Where-Object Id -eq $id).Count -eq 0) {
@@ -293,10 +434,46 @@ try {
         }
     }
 
+    foreach ($id in $timerSubmenuIds) {
+        if (@($firstTimerRows | Where-Object Id -eq $id).Count -eq 0) {
+            throw "First timer submenu is missing $id."
+        }
+
+        if (@($secondTimerRows | Where-Object Id -eq $id).Count -eq 0) {
+            throw "Second timer submenu is missing $id."
+        }
+    }
+
+    if (-not $result.TimerAdded) {
+        throw "The Sandbox smoke test did not add a timer through the Timers page."
+    }
+
+    if (-not $result.TimerCancelled) {
+        throw "The Sandbox smoke test did not remove a cancelled timer from the list."
+    }
+
+    if (-not $result.ScheduledTaskRegistered) {
+        throw "The Sandbox smoke test did not register a Windows scheduled task."
+    }
+
+    if (-not $result.ScheduledTaskRemoved) {
+        throw "The Sandbox smoke test did not remove the Windows scheduled task on cancel."
+    }
+
+    if (-not $result.ScheduledTaskModifiedSynced) {
+        throw "The Sandbox smoke test did not synchronize an external scheduled task modification."
+    }
+
+    if (-not $result.ScheduledTaskPersisted) {
+        throw "The Windows scheduled task did not persist after the app exited."
+    }
+
     Assert-HeightStability -Rows $firstRows -Label "first menu"
     Assert-HeightStability -Rows $secondRows -Label "second menu"
     Assert-HeightStability -Rows $firstSubmenuRows -Label "first submenu"
     Assert-HeightStability -Rows $secondSubmenuRows -Label "second submenu"
+    Assert-HeightStability -Rows $firstTimerRows -Label "first timer submenu"
+    Assert-HeightStability -Rows $secondTimerRows -Label "second timer submenu"
 
     $firstAverage = ($firstRows | ForEach-Object { [double]$_.HeightDip } | Measure-Object -Average).Average
     $secondAverage = ($secondRows | ForEach-Object { [double]$_.HeightDip } | Measure-Object -Average).Average
@@ -314,8 +491,25 @@ try {
         throw "Menu and submenu densities differ by more than 2 DIP."
     }
 
+    $firstTimerAverage = ($firstTimerRows | ForEach-Object { [double]$_.HeightDip } | Measure-Object -Average).Average
+    $secondTimerAverage = ($secondTimerRows | ForEach-Object { [double]$_.HeightDip } | Measure-Object -Average).Average
+    if ([math]::Abs($firstTimerAverage - $secondTimerAverage) -gt 2.0) {
+        throw "First and second timer submenu densities differ by more than 2 DIP."
+    }
+
+    if ([math]::Abs($firstSubmenuAverage - $firstTimerAverage) -gt 2.0) {
+        throw "Switch and timer submenu densities differ by more than 2 DIP."
+    }
+
+    if ([math]::Abs($firstAverage - $firstTimerAverage) -gt 2.0) {
+        throw "Menu and timer submenu densities differ by more than 2 DIP."
+    }
+
     $testSucceeded = $true
     Write-Host "Sandbox UI smoke regression passed."
+    if ($sandboxWindowMinimizer.MinimizedCount -gt 0) {
+        Write-Host "Sandbox host window was minimized automatically."
+    }
     $result.Navigation |
         Select-Object NavId, TargetId |
         Format-Table -AutoSize
@@ -324,6 +518,11 @@ try {
         Format-Table -AutoSize
 }
 finally {
+    if ($null -ne $sandboxWindowMinimizer) {
+        $sandboxWindowMinimizer.Dispose()
+        $sandboxWindowMinimizer = $null
+    }
+
     if ($null -ne $sandboxId) {
         if (-not $testSucceeded -and $null -ne $winapp) {
             try {
