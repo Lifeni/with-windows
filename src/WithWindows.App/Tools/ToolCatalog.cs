@@ -26,6 +26,7 @@ public static class ToolCatalog
     public const string TodoId = "todo";
     public const string AiChatId = "ai_chat";
     public const string ScheduledId = "scheduled";
+    public const string TimersId = "timers";
     public const string DisplayPageId = "display";
     public const string DisplayModeId = "display_mode";
     public const string ThemeToggleId = "theme_toggle";
@@ -40,6 +41,8 @@ public static class ToolCatalog
         new ToolEntry(AiChatId, "对话", "\uE8F2", typeof(ChatPage), ShowInNav: true),
         // E943 = Code（WinUI Gallery 图标表，tags: bracket, slash）
         new ToolEntry(ScheduledId, "脚本", "\uE943", typeof(ScheduledTasksPage), ShowInNav: true),
+        // E917 = Clock（WinUI Gallery 图标表，tags: time, schedule）
+        new ToolEntry(TimersId, "定时", "\uE917", typeof(TimersPage), ShowInNav: true),
         // E7C4 = TaskView（WinUI Gallery 图标表）
         new ToolEntry(DisplayPageId, "切换", "\uE7C4", typeof(DisplayPage), ShowInNav: true),
     };

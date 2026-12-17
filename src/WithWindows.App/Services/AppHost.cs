@@ -4,6 +4,7 @@ using WithWindows.Core.Diagnostics;
 using WithWindows.Core.Hotkeys;
 using WithWindows.Core.Samples;
 using WithWindows.Core.Scheduling;
+using WithWindows.Core.Timers;
 using WithWindows.Core.Todos;
 
 namespace WithWindows.Services;
@@ -24,6 +25,7 @@ public sealed class AppHost : IDisposable
     private TodoStore? _todos;
     private ScheduledTaskStore? _scheduledTasks;
     private RunHistoryStore? _scheduledTaskRuns;
+    private QuickTimerStore? _quickTimers;
     private Thread? _activationThread;
     private volatile bool _shuttingDown;
 
@@ -84,6 +86,22 @@ public sealed class AppHost : IDisposable
             return _scheduledTaskRuns;
         }
     }
+
+    public QuickTimerStore QuickTimers
+    {
+        get
+        {
+            if (_quickTimers is null)
+            {
+                _quickTimers = new QuickTimerStore(AppPaths.TimersPath);
+                if (_quickTimers.LastLoadError is { } error)
+                    Log.Error(error);
+            }
+
+            return _quickTimers;
+        }
+    }
+
     public HttpClient HttpClient { get; } = new(
         new SocketsHttpHandler
         {

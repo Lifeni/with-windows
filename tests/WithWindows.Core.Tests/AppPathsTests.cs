@@ -19,6 +19,7 @@ public class AppPathsTests
         Assert.StartsWith(AppPaths.DataRoot, AppPaths.ConfigPath, StringComparison.OrdinalIgnoreCase);
         Assert.StartsWith(AppPaths.DataRoot, AppPaths.LogPath, StringComparison.OrdinalIgnoreCase);
         Assert.StartsWith(AppPaths.DataRoot, AppPaths.NotepadDraftPath, StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith(AppPaths.DataRoot, AppPaths.TimersPath, StringComparison.OrdinalIgnoreCase);
         Assert.StartsWith(AppPaths.DataRoot, AppPaths.ChatDirectory, StringComparison.OrdinalIgnoreCase);
         Assert.StartsWith(AppPaths.ChatDirectory, AppPaths.ChatHistoryPath, StringComparison.OrdinalIgnoreCase);
         Assert.StartsWith(AppPaths.ChatDirectory, AppPaths.ChatCredentialPath, StringComparison.OrdinalIgnoreCase);
@@ -36,6 +37,7 @@ public class AppPathsTests
             AppPaths.ConfigPath,
             AppPaths.LogPath,
             AppPaths.NotepadDraftPath,
+            AppPaths.TimersPath,
             AppPaths.ChatDirectory,
             AppPaths.ChatHistoryPath,
             AppPaths.ChatCredentialPath,

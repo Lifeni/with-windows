@@ -8,6 +8,7 @@ using WinUIEx;
 using WithWindows.Core.Actions;
 using WithWindows.Core.Config;
 using WithWindows.Core.Interop;
+using WithWindows.Core.Timers;
 using WithWindows.Core.Todos;
 using WithWindows.Tools;
 using WithWindows.Views;
@@ -15,7 +16,7 @@ using WithWindows.Views;
 namespace WithWindows.Services;
 
 /// <summary>
-/// 托盘宿主：左键唤出主窗口，右键给出「记事 / 待办 / 对话 / 脚本 / 切换 · 设置 · 退出」。
+/// 托盘宿主：左键唤出主窗口，右键给出「记事 / 待办 / 对话 / 脚本 / 定时 / 切换 · 设置 · 退出」。
 /// 实例必须由字段持有——被 GC 回收后图标会消失且没有任何报错。
 /// </summary>
 public sealed class TrayHost : IDisposable
@@ -138,7 +139,7 @@ public sealed class TrayHost : IDisposable
     }
 
     /// <summary>
-    /// 菜单选项：记事 / 待办 / 对话 / 脚本 / 切换 · 设置 · 退出。
+    /// 菜单选项：记事 / 待办 / 对话 / 脚本 / 定时 / 切换 · 设置 · 退出。
     /// 「切换」下只放显示模式与亮暗主题两项，均按循环切换并显示下一次的四字目标。
     /// </summary>
     private MenuFlyout BuildMenu()
@@ -152,6 +153,7 @@ public sealed class TrayHost : IDisposable
             "脚本",
             ToolCatalog.ScheduledId,
             "TrayItemScheduled"));
+        menu.Items.Add(BuildTimerMenu());
 
         var switchMenu = new MenuFlyoutSubItem { Text = "切换" };
         AutomationProperties.SetAutomationId(switchMenu, "TraySwitchMenu");
@@ -207,6 +209,65 @@ public sealed class TrayHost : IDisposable
         menu.Items.Add(exit);
 
         ApplyTrayMenuStyles(menu);
+        return menu;
+    }
+
+    private MenuFlyoutSubItem BuildTimerMenu()
+    {
+        const int recentCount = 3;
+        var menu = new MenuFlyoutSubItem { Text = "定时" };
+        AutomationProperties.SetAutomationId(menu, "TrayTimerMenu");
+
+        QuickTimerTask[] recent = [];
+        string? loadError = null;
+        try
+        {
+            if (App.Host is { } host)
+            {
+                App.TimerHost?.TrySyncNow(TimeSpan.FromMilliseconds(150));
+                if (!host.QuickTimers.CanWrite)
+                    throw new InvalidOperationException("定时任务存储处于只读故障态。");
+
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                recent = host.QuickTimers.GetAll()
+                    .Where(task => task.Status == QuickTimerStatus.Pending)
+                    .OrderByDescending(task => task.CreatedAt)
+                    .Take(recentCount)
+                    .ToArray();
+                for (int index = 0; index < recent.Length; index++)
+                {
+                    var item = new MenuFlyoutItem
+                    {
+                        Text = QuickTimerDisplayFormatter.TrayText(recent[index], now),
+                    };
+                    AutomationId(item, $"TrayTimerItem_{index}");
+                    item.Click += (_, _) => _window.ShowAndNavigate(ToolCatalog.TimersId);
+                    menu.Items.Add(item);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = ex.Message;
+            App.Host?.Log.Error($"托盘：读取定时任务失败：{ex.Message}");
+        }
+
+        if (recent.Length == 0)
+        {
+            var empty = new MenuFlyoutItem
+            {
+                Text = loadError is null ? "暂无待执行定时" : "定时不可用",
+                IsEnabled = false,
+            };
+            AutomationId(empty, "TrayTimerEmpty");
+            menu.Items.Add(empty);
+        }
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var manage = new MenuFlyoutItem { Text = "管理定时…" };
+        AutomationId(manage, "TrayTimerManage");
+        manage.Click += (_, _) => _window.ShowAndNavigate(ToolCatalog.TimersId);
+        menu.Items.Add(manage);
         return menu;
     }
 

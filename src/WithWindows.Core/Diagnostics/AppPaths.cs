@@ -25,6 +25,9 @@ public static class AppPaths
     /// <summary>待办数据文件路径。</summary>
     public static string TodoPath { get; } = Path.Combine(DataRoot, "todos.json");
 
+    /// <summary>定时任务数据文件路径。</summary>
+    public static string TimersPath { get; } = Path.Combine(DataRoot, "timers.json");
+
     /// <summary>示例内容初始化的标记路径。</summary>
     public static string SampleContentStatePath { get; } =
         Path.Combine(DataRoot, "sample-content.json");

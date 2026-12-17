@@ -1,0 +1,186 @@
+<Page
+    x:Class="WithWindows.Views.TimersPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:WithWindows.Views">
+
+    <Page.Resources>
+        <DataTemplate x:Key="TimerRowTemplate" x:DataType="local:QuickTimerRowViewModel">
+            <Border
+                Margin="0,0,0,8"
+                Padding="14,12"
+                AutomationProperties.AutomationId="{x:Bind AutomationId}"
+                AutomationProperties.Name="{x:Bind AccessibleName}"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <FontIcon
+                        Grid.Column="0"
+                        FontSize="20"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Glyph="{x:Bind Glyph}"
+                        VerticalAlignment="Center" />
+
+                    <StackPanel
+                        Grid.Column="1"
+                        MinWidth="0"
+                        Spacing="3"
+                        VerticalAlignment="Center">
+                        <TextBlock
+                            FontSize="15"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind Title}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind DetailText}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ErrorText}"
+                            TextTrimming="CharacterEllipsis"
+                            Visibility="{x:Bind ErrorVisibility}" />
+                    </StackPanel>
+
+                    <Button
+                        Grid.Column="2"
+                        Width="36"
+                        Height="36"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="{x:Bind CancelAutomationId}"
+                        AutomationProperties.Name="{x:Bind CancelAutomationName}"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="OnCancelClick"
+                        Tag="{x:Bind Id}"
+                        ToolTipService.ToolTip="取消定时"
+                        Visibility="{x:Bind CancelVisibility}">
+                        <FontIcon FontSize="16" Glyph="&#xE711;" />
+                    </Button>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border
+            Grid.Row="0"
+            Style="{StaticResource ChromeHeaderBarStyle}">
+            <Grid
+                MinHeight="48"
+                Padding="16,8"
+                ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock
+                    x:Name="SummaryText"
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="QuickTimerSummary"
+                    AutomationProperties.LiveSetting="Polite"
+                    FontSize="14"
+                    FontWeight="SemiBold"
+                    Text="0 个定时"
+                    TextTrimming="CharacterEllipsis" />
+
+                <Button
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="QuickTimerAddButton"
+                    AutomationProperties.Name="添加定时"
+                    Click="OnAddClick">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="14" Glyph="&#xE710;" />
+                        <TextBlock Text="添加定时" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <Grid
+            Grid.Row="1"
+            MaxWidth="{StaticResource PageContentMaxWidth}"
+            Margin="16,12,16,16"
+            HorizontalAlignment="Stretch">
+            <ListView
+                x:Name="TimerList"
+                AutomationProperties.AutomationId="QuickTimerList"
+                AutomationProperties.Name="定时任务列表"
+                ContainerContentChanging="OnTimerContainerContentChanging"
+                HorizontalContentAlignment="Stretch"
+                ItemTemplate="{StaticResource TimerRowTemplate}"
+                ItemsSource="{x:Bind Items}"
+                SelectionMode="None">
+                <ListView.ItemContainerTransitions>
+                    <TransitionCollection>
+                        <AddDeleteThemeTransition />
+                        <RepositionThemeTransition />
+                    </TransitionCollection>
+                </ListView.ItemContainerTransitions>
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="IsTabStop" Value="False" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+            </ListView>
+
+            <StackPanel
+                x:Name="EmptyState"
+                MaxWidth="420"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="10">
+                <FontIcon
+                    HorizontalAlignment="Center"
+                    FontSize="42"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Glyph="&#xE917;" />
+                <TextBlock
+                    AutomationProperties.AutomationId="QuickTimerEmptyState"
+                    FontSize="16"
+                    FontWeight="SemiBold"
+                    Text="还没有定时任务"
+                    TextAlignment="Center" />
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="点击右上角“添加定时”，选择动作和延迟时间；任务会注册到 Windows 任务计划程序。"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+
+            <InfoBar
+                x:Name="ErrorBar"
+                Margin="0,0,0,8"
+                VerticalAlignment="Bottom"
+                AutomationProperties.AutomationId="QuickTimerErrorBar"
+                AutomationProperties.LiveSetting="Polite"
+                IsClosable="True"
+                IsOpen="False"
+                Severity="Error"
+                Title="操作失败" />
+        </Grid>
+    </Grid>
+</Page>

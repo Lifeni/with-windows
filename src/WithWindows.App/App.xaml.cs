@@ -30,6 +30,9 @@ public partial class App : Application
     /// <summary>定时调度宿主；页面用于订阅系统时间/时区变化。</summary>
     public static ScheduledTaskHost? TaskHost { get; private set; }
 
+    /// <summary>定时任务宿主；将任务同步到 Windows 任务计划程序，应用退出后仍会执行。</summary>
+    public static QuickTimerHost? TimerHost { get; private set; }
+
     /// <summary>亮暗主题定时宿主；页面保存设置后用它重新布防。</summary>
     public static ThemeSwitchHost? ThemeHost { get; private set; }
 
@@ -43,6 +46,7 @@ public partial class App : Application
     private CSharpScriptRunner? _scriptRunner;
     private ScheduledTaskCoordinator? _scheduledTasks;
     private ScheduledTaskHost? _scheduledTaskHost;
+    private QuickTimerHost? _quickTimerHost;
     private ThemeSwitchHost? _themeSwitchHost;
     private int _recoveryRestartCount;
     private bool _restarting;
@@ -143,6 +147,8 @@ public partial class App : Application
         Scheduler = _scheduledTasks;
         _scheduledTaskHost = new ScheduledTaskHost(host, _scheduledTasks);
         TaskHost = _scheduledTaskHost;
+        _quickTimerHost = new QuickTimerHost(host);
+        TimerHost = _quickTimerHost;
         _themeSwitchHost = new ThemeSwitchHost(host);
         ThemeHost = _themeSwitchHost;
 
@@ -219,6 +225,7 @@ public partial class App : Application
 
         _todoReminders.Start();
         _scheduledTaskHost.Start();
+        _quickTimerHost.Start();
         _themeSwitchHost.Start();
 
         if (restartPageTag is { } pageTag)
@@ -447,6 +454,11 @@ public partial class App : Application
                 dialog.Style = defaultStyle;
             }
 
+            // 运行中切换系统亮暗主题后，程序化 ContentDialog 的 PopupRoot 可能仍按
+            // 启动时主题解析背景；显式跟随宿主根元素，保证背景与代码读取的画笔一致。
+            if (dialog.XamlRoot?.Content is FrameworkElement root)
+                dialog.RequestedTheme = root.ActualTheme;
+
             return await dialog.ShowAsync();
         }
         finally
@@ -493,15 +505,30 @@ public partial class App : Application
                 }
             }
 
+            if (_quickTimerHost is not null)
+            {
+                _host?.Log.Info("关闭：释放定时任务宿主，保留 Windows 计划任务");
+                try
+                {
+                    await _quickTimerHost.StopAsync();
+                }
+                catch (Exception ex)
+                {
+                    _host?.Log.Error($"释放定时任务宿主失败：{ex.Message}");
+                }
+            }
+
             _themeSwitchHost?.Dispose();
             _scheduledTasks?.Dispose();
             _scriptRunner?.Dispose();
             _todoReminders?.Dispose();
             _scheduledTaskHost?.Dispose();
+            _quickTimerHost?.Dispose();
             _host?.Log.Info("关闭：后台宿主已释放");
             _themeSwitchHost = null;
             Scheduler = null;
             TaskHost = null;
+            TimerHost = null;
             ThemeHost = null;
         }
         finally

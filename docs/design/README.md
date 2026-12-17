@@ -6,4 +6,5 @@
 - [AI 对话第一阶段设计](2026-10-20-ai-chat-design.md)
 - [待办与提醒设计](2026-10-23-todo-reminders-design.md)
 - [C# 脚本任务设计](2026-11-12-csharp-script-tasks-design.md)
+- [定时任务设计](2026-12-17-quick-timers-design.md)
 - [历史设计归档](archive/README.md)
