@@ -61,6 +61,7 @@ rg -n "<Version>|v$verPattern|$verPattern" src/WithWindows.App/WithWindows.App.c
 - 安装器注释、发布工作流和 Release 资产名没有硬编码旧版本；
 - 本地手动发布路径与 CI 路径分开说明：本机 Inno Setup 在 `%LOCALAPPDATA%\Programs\Inno Setup 6`，GitHub Runner 在 `C:\Program Files (x86)\Inno Setup 6`；
 - CI 与发布工作流都先显式还原并以 `--no-restore` 构建，单文件发布前执行 `SelfContained=true` 与 `PublishSingleFile=true` 的专用还原；`setup-dotnet` 读取 `global.json`，Action 固定到提交 SHA，Inno Setup 固定到明确版本；
+- 单文件发布前必须由 `WithWindows.App.csproj` 的 `ResetWinRTRegistrationManifest` 清除普通构建留下的旧 WinRT 合并清单，确保 `app.manifest` 写入 `loadFrom` 重定向；发布验证必须实际运行 `test-published-exe.ps1` 的 `--smoke`；
 - `release.yml` 无论是否发布都校验格式、构建完整解决方案并跑测试，再按“版本是否有对应 tag”决定是否产出发布资产；
 - `ci.yml` 仍只负责 PR / 手动校验，不与 `main` 上的发布重复。
 

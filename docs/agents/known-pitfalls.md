@@ -96,6 +96,8 @@
 
 **单文件发布时 WASDK 强制要求 `EnableMsixTooling=true`**：`-p:PublishSingleFile=true` 时必须同时开启该属性（csproj 已按条件处理），否则启动即崩。
 
+**普通构建与单文件发布不能复用同一份 WinRT 激活清单**：WindowsAppSDK 的 `CreateWinRTRegistration` 按时间戳判断是否重建，普通构建先写出的 `app.manifest` 不含 `%MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY%` 的 `loadFrom` 重定向；随后 `PublishSingleFile=true` 若跳过重建，单文件 exe 启动时会在激活 WinUI 类型时以 `0x8007007E` 找不到模块退出，`--smoke` 也会失败。`WithWindows.App.csproj` 在 `CreateWinRTRegistration` 前删除旧合并清单，强制按当前 `PublishSingleFile` 重新生成；不要移除这个清理目标。发布后仍须用 `scripts/test-published-exe.ps1` 实际运行 `--smoke`，不能只看文件存在。
+
 **WinUI 3 不支持裁剪**：`PublishTrimmed` 必须为 `false`。`PublishSingleFile` 仅支持「未打包 + 自包含」组合。
 
 **审查 / 自检构建输出不要留在项目目录**：`codex exec review` 等工具可能在 `src/WithWindows.App/artifacts/review-build` 留下一整份发布副本；WinUI 的 PRI 资源索引会把其中的 XBF / Assets 当成内容，单文件发布再把整份副本打包进 exe（实测 exe 从约 225 MB 涨到约 380 MB，安装器从约 60 MB 涨到约 96 MB）。`Directory.Build.props` 已用 `DefaultItemExcludes` 排除 `artifacts/**`；临时发布仍应放在 `dist-*` 并在完成后清理。

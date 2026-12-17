@@ -25,6 +25,8 @@ CI 与发布工作流先显式还原，再以 `--no-restore` 构建与发布，�
 
 单文件发布需要 `SelfContained=true` 与 `PublishSingleFile=true` 的专用还原；CI 会在发布前单独执行该还原，避免复用普通构建还原而缺少 Windows App SDK 原生运行库。
 
+`WithWindows.App.csproj` 会在 `CreateWinRTRegistration` 前重置旧的 WinRT 合并清单，避免普通构建后单文件发布复用不含 `loadFrom` 重定向的 `app.manifest`；发布流程仍以 `scripts/test-published-exe.ps1` 运行 `--smoke` 作为最终可启动校验。
+
 CI 与发布工作流在单文件发布后运行 `pwsh scripts/test-published-exe.ps1 -ExePath <exe>`：脚本执行 `WithWindows.exe --smoke`，校验退出码为 `0` 且日志出现“冒烟完成”，避免只检查文件存在而放行不可启动的产物。
 
 构建会把第三方许可原文从 NuGet 包缓存复制到输出目录的 `Assets\Notices\Licenses`，供设置页离线查看；便携包和安装器随包分发这些文件。许可脚本会从 `src/WithWindows.App/obj/project.assets.json` 读取实际还原出的依赖版本，并校验 `src/WithWindows.App/Assets/Notices/third-party-notices.json` 中的应用版本、全部组件的 `packageId` 与版本，以及 `THIRD_PARTY_NOTICES.txt` 对应的组件版本行；修改组件版本或许可证时，同步更新这些文件。

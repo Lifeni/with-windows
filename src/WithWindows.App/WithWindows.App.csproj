@@ -23,7 +23,7 @@
     <!-- 单文件发布时 WASDK 强制要求开启 MSIX 工具链（已知坑） -->
     <EnableMsixTooling Condition="'$(PublishSingleFile)' == 'true'">true</EnableMsixTooling>
     <EnableMsixTooling Condition="'$(PublishSingleFile)' != 'true'">false</EnableMsixTooling>
-    <Version>0.13.0</Version>
+    <Version>0.14.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -99,5 +99,18 @@
         Remove="@(ResolvedFileToPublish)"
         Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(RelativePath)', '^[a-z]{2}(-[A-Za-z0-9]+)+[\\/]')) AND $([System.Text.RegularExpressions.Regex]::IsMatch('%(RelativePath)', '^(?i)(en(-|[\\/])|zh-(CN|TW|HK|Hans|Hant)([\\/]|$))')) == 'False'" />
     </ItemGroup>
+  </Target>
+
+  <!--
+    WindowsAppSDK 的 CreateWinRTRegistration 按时间戳判断是否重建合并清单。
+    普通构建写出的 app.manifest 不含单文件所需的 loadFrom 路径；若随后
+    PublishSingleFile=true 因清单较新而跳过重建，单文件 exe 启动时会在
+    激活 WinUI 类型时因找不到 Windows App Runtime 模块而崩溃。构建前删除
+    旧清单，强制它按当前 PublishSingleFile 属性重新生成。
+  -->
+  <Target Name="ResetWinRTRegistrationManifest"
+          BeforeTargets="CreateWinRTRegistration"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Delete Files="$(SelfContainedIntermediateOutputPath)Manifests\app.manifest;$(SelfContainedIntermediateOutputPath)Manifests\WindowsAppSDK.manifest" />
   </Target>
 </Project>

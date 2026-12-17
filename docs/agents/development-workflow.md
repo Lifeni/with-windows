@@ -141,6 +141,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/test-tray-startup.ps1 -Exe
 2. push 到 `main`：`release.yml` 始终校验格式、构建完整解决方案并跑测试；发现该版本还没有对应的 `vX.Y.Z` tag 时，再发布自包含单文件 → 编译安装器 → 产出安装器、便携 zip 与 `SHA256SUMS.txt` → 打 tag 并创建 Release。版本号没变时只跳过发布产物；`ci.yml` 只负责 PR 上的构建 + 格式 + 测试 + 发布链路校验，两者触发条件不重叠。
 3. Release 成功后下载与标签对应的安装器并校验 `SHA256SUMS.txt`，可用 `gh attestation verify .\with-windows-vX.Y.Z-x64-setup.exe --repo Lifeni/with-windows` 核验 GitHub 构建来源证明；关闭当前安装版进程，使用 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` 静默升级，再启动安装版并确认版本号和进程路径。安装器会在升级前通过 `--exit` 请求 `0.13.0` 及更新版本优雅退出；更早版本运行中会安全中止安装并提示先从托盘退出。不要创建自动更新任务或常驻升级程序。
 
+单文件发布前，`WithWindows.App.csproj` 的 `ResetWinRTRegistrationManifest` 会删除普通构建留下的旧 WinRT 合并清单，强制按当前 `PublishSingleFile=true` 重新生成带 `loadFrom` 重定向的清单；工作流随后运行 `scripts/test-published-exe.ps1` 的 `--smoke`，缺任一环都会阻断发布。
+
 本地手动出产物（Inno Setup 6；本机是**用户级安装**，不在 `C:\Program Files (x86)`）：
 
 ```powershell
