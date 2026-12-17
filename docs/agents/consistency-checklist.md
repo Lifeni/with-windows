@@ -29,12 +29,13 @@
 | 窗口标题栏 | `MainWindow.xaml` 的系统标题栏、`MainWindow` 的 DWM 亮暗同步与 `NavigationView` 内置折叠按钮 | `docs/agents/known-pitfalls.md`、`docs/agents/winui3-hard-rules.md`、`CHANGELOG.md` | 重新加入 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `PreferredTheme` / 手写 caption 颜色，或标题栏亮暗没有跟随实际主题 |
 | 固定栏分隔线 | `App.xaml` 的 `ChromeHeaderBarStyle` / `ChromeFooterBarStyle` 与各页固定栏 | `docs/agents/ui-baseline.md`、`docs/agents/ui-conventions.md` | 各页硬编码不同颜色或粗细，或在滚动内容、卡片之间滥加横线 |
 | 底部输入框 | `App.xaml` 的 `ComposerTextBoxStyle` / `ComposerControlMinHeight` | 待办页、对话页、界面基线 | 两个输入框各自硬编码高度、字体或内边距，发送状态按钮切换时布局跳动 |
+| 定时任务 | `src/WithWindows.Core/Timers/`、`QuickTimerHost`、`TaskSchedulerQuickTimerScheduler`、`TimersPage`、`TrayHost.BuildTimerMenu` | `README.md`、`CHANGELOG.md`、`docs/development.md`、界面基线、本表 | 把调度写回应用内计时器或写成应用退出后停止；在 UI 线程同步等待 COM；误判循环 / 多触发任务或取消时不删除系统计划任务 |
 | 托盘菜单行高 | `App.xaml` 的 `TrayMenuFlyoutItemStyle` / `TrayMenuFlyoutSubItemStyle` 与 `TrayHost.ApplyTrayMenuStyles` | `docs/agents/known-pitfalls.md`、界面基线 | 删除专用样式、改回默认 `MenuFlyout` 模板，或新增托盘项未经过统一样式入口 |
 | 界面行为 | 当前 XAML 与 code-behind | `docs/agents/ui-baseline.md`、`CHANGELOG.md` | 把应用内遮罩写成原生轻触关闭，或沿用已删除的关闭方式 |
 | UI Automation 标识 | `AutomationProperties.AutomationId` 与代码赋值 | `docs/agents/ui-baseline.md` | 控件改名后基线仍保留旧 ID |
 | 无障碍名称与状态 | XAML/代码中的 `AutomationProperties` 与运行时 UIA 树 | `docs/agents/ui-design-reference.md`、`docs/agents/ui-baseline.md` | 图标按钮无 Name、输入框/列表无明确名称、重复行操作缺少对象名、动态状态没有 LiveSetting |
 | 开源与第三方组件 | `src/WithWindows.App/Assets/Notices/third-party-notices.json`、应用项目版本与实际 `obj/project.assets.json` | `THIRD_PARTY_NOTICES.txt`、设置页关于区、发布产物 `Assets/Notices/Licenses` | `with-windows` 版本未随 csproj 更新；脚本从缓存选 latest 而不是实际依赖图；组件版本或许可证过期；把 Windows App SDK 二进制误写成 MIT；许可原文未随包分发 |
-| 截图与图片 | `docs/images/` 下的实际文件 | `README.md`、`docs/agents/ui-baseline.md` | 截图清单漏页面，或正文写“四张”但目录已有六张 |
+| 截图与图片 | `docs/images/` 下的实际文件 | `README.md`、`docs/agents/ui-baseline.md` | 截图清单漏页面，或正文写“六张”但目录已有八张 |
 | 应用图标与横幅 | `assets/icon.svg` 与 `scripts/generate-icons.ps1` | `scripts/IconGen/IconGen.csproj`、`assets/banner-light.svg` / `banner-dark.svg`、`src/WithWindows.App/Assets/with-windows.ico`、`README.md` | 图标改了但 ICO 或深浅横幅仍是旧图；遗漏 Inkscape 前置条件；脚本写出未被引用的 PNG |
 | 构建命令 | 项目文件与仓库脚本 | `AGENTS.md`、`docs/development.md`、`docs/agents/development-workflow.md` | 漏 `-p:Platform=x64`，或把 Debug / Release 输出路径混用 |
 
@@ -96,16 +97,18 @@ rg -n "AutomationProperties.AutomationId|AutomationId =" src/WithWindows.App
 
 - 基线写明的每个 UI Automation 标识都能在 XAML 或代码中找到；
 - 关闭方式、默认展开状态、动画、输入行为等描述与当前 code-behind 一致；
+- 程序化 `ContentDialog` 在显示前同步宿主根元素的 `ActualTheme`，运行中切换亮暗主题后背景、前景和控件保持一致；`QuickTimerEditorDialog` 的表单子项采用非错峰的一次同步入场，不得与原生弹窗入场叠加成两段展开；
 - 普通收起路径必须先用 `WindowInterop.IsWindow` 校验句柄，再在窗口仍处于还原状态时设置 `AppWindow.IsShownInSwitchers = false`，之后才调用 `WindowInterop.Minimize`；唤回路径也要先校验句柄再恢复切换器状态，两处切换器操作必须有异常隔离；
 - 托盘收起回归至少重复“关闭到托盘 → 再次启动唤回”三轮，日志顺序应为“从切换器移除 → 最小化 → 完成”，进程始终可响应；
 - 托盘一级和二级菜单必须经过 `TrayHost.ApplyTrayMenuStyles`，固定内边距为 `11,4,11,5`；连续打开两次并展开“切换”时，菜单项 `ActualHeight` 应保持约 `31.33` DIP，UIA 包围盒高度应逐项位于 `24` 至 `30 DIP`、通常稳定在约 `26.67` 至 `27.33` DIP，不得回到默认触摸间距 `39.33` DIP。应用级 `MenuFlyoutItemThemePadding` 覆盖无效，不能作为修复手段。普通模板只可套用精确的 `MenuFlyoutItem`；新增 `ToggleMenuFlyoutItem`、`RadioMenuFlyoutItem` 或 `SplitMenuFlyoutItem` 时必须提供含各自状态部件的专用模板。固定窄间距意味着触控输入也不再使用原生 40 DIP 目标，若支持托盘触控需另做固定宽间距版本；
-- 界面自动化必须运行 `pwsh scripts/test-ui-sandbox.ps1`；脚本在隔离 Sandbox 内验证常规启动、`--tray` 隐藏启动、六个导航页面、关闭到托盘，并连续两次展开托盘一级和“切换”二级菜单，不关闭宿主机实例；
+- 界面自动化必须运行 `pwsh scripts/test-ui-sandbox.ps1`；脚本在隔离 Sandbox 内验证常规启动、`--tray` 隐藏启动、七个导航页面、定时页添加与 Windows 计划任务注册、外部修改同步、取消清理、强制退出后系统任务保留、关闭到托盘，并连续两次展开托盘一级和“切换”“定时”二级菜单，不关闭宿主机实例；脚本会在本次创建的 Sandbox 宿主窗口首次可见时自动最小化，避免抢占前台；
+- 定时页参照脚本页以列表为主体，添加操作位于独立 `ContentDialog` 并提示任务注册到 Windows 任务计划程序；动作与 5、10、15、30 分钟、1、2 小时及自定义分钟数均使用单选快捷按钮而非下拉框；任务位于 `\WithWindows\Timers`，以本地 GUID 命名并由任务计划程序独立执行，取消待执行、已停用或外部修改任务同时删除系统任务和本地记录；对账必须在后台合并执行，不阻塞窗口激活、页面进入或托盘菜单；前台定时页需在临近计划时间时自动刷新；外部修改时间 / 动作 / 启停需同步到列表，外部改成循环 / 多触发或非单一动作显示“外部修改”且不自动清理，外部新增的无关任务不自动导入；
 - 托盘“退出”必须等 `MenuFlyout.Closed` 后再排队执行：日志应先出现“托盘：请求退出”，随后依次出现退出开始、后台停止、窗口状态保存、托盘释放与“即将结束进程”；清理任一步失败仍须结束进程，不能把 `_exitRequested` / `_exiting` 回滚；真实鼠标点击后进程消失，且 `CrashDumps` 与 Application Error 日志没有新增记录；
 - 主窗口必须保持系统标题栏；标题栏亮暗由 DWM `DWMWA_USE_IMMERSIVE_DARK_MODE` 同步，托盘图标刷新可以使用低优先级 `DispatcherQueue`，但不得调用 `AppWindowTitleBar` 或手写 caption 颜色。回归路径为连续移动/缩放窗口、切换亮暗主题 3 次并恢复，进程持续响应且没有新增 `0xC000027B` / `0x80070578`；
 - 记事工具栏底部、记事状态栏顶部、待办输入区顶部、对话标题栏底部与输入区顶部、脚本标题栏底部各保留 1 DIP `ChromeDividerBrush`；暗色线色必须比固定栏更深，滚动内容内部的卡片之间不再加线；
 - 设置页“默认打开窗口”选项仍与 `WindowDefaultPage` 和导航项对应；
 - 导航名与设置项名允许不同，但必须明确来源，例如导航为“对话”、设置项为“AI 对话”；
-- `README.md` 六张页面截图保持三张浅色、三张深色；截图清单与主题分配和 `docs/agents/ui-baseline.md` 一致。
+- `README.md` 八张页面截图保持四张浅色、四张深色；截图清单与主题分配和 `docs/agents/ui-baseline.md` 一致。
 
 ### 四、数据路径与安装器
 
@@ -113,13 +116,14 @@ rg -n "AutomationProperties.AutomationId|AutomationId =" src/WithWindows.App
 
 ```powershell
 Get-Content src/WithWindows.Core/Diagnostics/AppPaths.cs
-rg -n "%APPDATA%|config.json|todos.json|sample-content.json|scheduled-tasks|chat/|wallpapers|themeSwitch" docs installer README.md config
+rg -n "%APPDATA%|config.json|todos.json|timers.json|sample-content.json|scheduled-tasks|chat/|wallpapers|themeSwitch" docs installer README.md config
 ```
 
 检查点：
 
 - 新增运行时文件或目录已写入 `AppPaths.cs` 与用户文档；
 - 程序目录只放程序与资源，用户数据仍全部位于 `%APPDATA%\WithWindows\`；
+- 定时任务对应的系统计划任务位于 Windows 任务计划程序 `\WithWindows\Timers`，名称与本地 `timers.json` 的 32 位 GUID 一致；应用退出保留未结束任务，对账确认完成 / 失败 / 错过或用户取消后删除对应系统任务；
 - 安装器不直接写用户数据，卸载不删除 `%APPDATA%\WithWindows\`；
 - 自启项、快捷方式和安装目录行为与 `installer/WithWindows.iss` 一致。
 - 升级前检测 `Local\WithWindows.SingleInstance`：`0.13.0` 及更新版本通过 `--exit` 优雅退出，旧版本运行中会中止安装并提示先从托盘退出，不强制结束进程且不改写用户数据。
@@ -129,7 +133,7 @@ rg -n "%APPDATA%|config.json|todos.json|sample-content.json|scheduled-tasks|chat
 先查实现，再同步文档：
 
 ```powershell
-rg -n "SwitchTitle|DisplaySwitchGroup|ThemeSwitchGroup|DisplayGroupSubtitle|ThemeGroupSubtitle|ThemeSchedule|ThemeWallpaper|SwitchGroupExpanderStyle|SettingsCardStyle|HotkeyBox_display_mode|HotkeyBox_theme_toggle|ThemeLightTime|ThemeDarkTime|TraySwitchMenu|TrayItemSwitchDisplay|TrayItemSwitchTheme|TrayIconStyleComboBox|ResolveTray|ApplyIconStyle" src/WithWindows.App docs/agents/ui-baseline.md
+rg -n "SwitchTitle|DisplaySwitchGroup|ThemeSwitchGroup|DisplayGroupSubtitle|ThemeGroupSubtitle|ThemeSchedule|ThemeWallpaper|SwitchGroupExpanderStyle|SettingsCardStyle|HotkeyBox_display_mode|HotkeyBox_theme_toggle|ThemeLightTime|ThemeDarkTime|TraySwitchMenu|TrayTimerMenu|TrayItemSwitchDisplay|TrayItemSwitchTheme|TrayIconStyleComboBox|ResolveTray|ApplyIconStyle" src/WithWindows.App docs/agents/ui-baseline.md
 rg -n "AppsUseLightTheme|SystemUsesLightTheme|WM_SETTINGCHANGE|WallpaperStore|wallpapers" src/WithWindows.Core docs/development.md
 ```
 
@@ -206,5 +210,6 @@ foreach ($file in $files) {
 - 根 `AGENTS.md` 的 Core 目录地图漏掉新增的 `Samples/`；
 - 界面基线截图清单只有四页，`docs/images/` 已有脚本与设置截图；
 - 主题说明漏掉 v7 配置、定位失败默认时间、`wallpapers/` 目录或“托盘二级文案显示下一次循环目标”。
+- 把定时任务描述成应用内计时器、退出后停止，或把锁屏写成进程内 `LockWorkStation`，实际由任务计划程序执行 `rundll32.exe user32.dll,LockWorkStation`。
 
 发现矛盾时，先判断是代码有缺陷还是文档过期。若代码行为符合需求，就修文档；若代码行为偏离需求，就修代码并同步文档与测试，不能只改文字掩盖行为变化。

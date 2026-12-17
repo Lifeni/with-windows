@@ -9,7 +9,7 @@ winapp ui inspect -a WithWindows -i
 winapp ui screenshot -a WithWindows
 ```
 
-项目同时支持浅色、深色和高对比度主题。README 的六张截图浅色与深色各三张，缩放比例随系统设置。
+项目同时支持浅色、深色和高对比度主题。README 的八张截图浅色与深色各四张，缩放比例随系统设置。
 
 ## 无障碍
 
@@ -28,20 +28,22 @@ winapp ui screenshot -a WithWindows
 - 顶层标题栏：系统标题栏；不使用 `ExtendsContentIntoTitleBar` / `SetTitleBar` / `AppWindowTitleBar.PreferredTheme`，也不自绘 caption 按钮。亮暗由 DWM `DWMWA_USE_IMMERSIVE_DARK_MODE` 同步。
 - 导航折叠：`NavigationView` 内置的 pane toggle 按钮；页面内容从系统标题栏下方开始。
 - 主导航：`MainNavView`
-- 页面入口：`NavItemNotepad`、`NavItemTodo`、`NavItemAi_chat`、`NavItemScheduled`、`NavItemDisplay`、`SettingsItem`
-- Sandbox UI 冒烟依次选择六个页面入口，并分别以 `NotepadEditor`、`TodoNewInput`、`ChatInput`、`ScheduledTaskNewButton`、`DisplaySwitchGroup`、`DefaultWindowPageComboBox` 确认页面已经出现。
+- 页面入口：`NavItemNotepad`、`NavItemTodo`、`NavItemAi_chat`、`NavItemScheduled`、`NavItemTimers`、`NavItemDisplay`、`SettingsItem`
+- Sandbox UI 冒烟依次选择七个页面入口，并分别以 `NotepadEditor`、`TodoNewInput`、`ChatInput`、`ScheduledTaskNewButton`、`QuickTimerAddButton`、`DisplaySwitchGroup`、`DefaultWindowPageComboBox` 确认页面已经出现。
+- Sandbox UI 冒烟在页面检查后返回定时页，点击 `QuickTimerAddButton` 打开 `QuickTimerEditorDialog`，确认动作按钮、`QuickTimerDelay30Button` 与 `QuickTimerSchedulerHint` 出现后通过 `PrimaryButton` 添加一条默认 30 分钟后的关机任务，确认出现 `QuickTimerListItem_<id>` 且 Windows 任务计划程序已注册对应任务；外部把任务改成重启并停用后，重新进入定时页确认该行显示“重启”“已停用”，点击 `QuickTimerCancel_<id>` 确认该行与系统任务均被移除；再重新添加一条任务，关闭窗口到托盘并展开「定时」子菜单，随后强制结束应用确认系统计划任务仍保留，再进入 `--tray` 隐藏启动检查。
 - Sandbox UI 冒烟同时覆盖常规启动与 `--tray` 隐藏启动；后者不得出现可见主窗口，但进程必须可响应且托盘图标已注册。
+- Sandbox UI 回归脚本会在本次创建的 Sandbox 宿主窗口首次可见时自动最小化，避免后台自动化抢占前台；脚本不最小化或关闭宿主机上已有窗口。
 - 固定栏分隔线：记事工具栏底部与状态栏顶部、待办输入区顶部、对话标题栏底部与输入区顶部、脚本标题栏底部，各使用 1 DIP `ChromeDividerBrush`；亮色为浅黑线，暗色使用比固定栏更深一档的黑色线，滚动内容内部的卡片之间不加分隔线。
 - 关闭窗口和 `Alt+F4` 隐藏到托盘，真正退出只走托盘菜单。
-- 托盘右键菜单一级与二级项的 XAML 实际高度约为 `31.33 DIP`；UIA 包围盒扣除项外边距后约为 `26.67` 至 `27.33 DIP`，不随最后一次输入设备在鼠标与触摸间距之间跳动。`TrayItem...`、`TraySwitchMenu`、`TrayItemSwitchDisplay` 与 `TrayItemSwitchTheme` 自动化 ID 保持不变。
+- 托盘右键菜单一级与二级项的 XAML 实际高度约为 `31.33 DIP`；UIA 包围盒扣除项外边距后约为 `26.67` 至 `27.33 DIP`，不随最后一次输入设备在鼠标与触摸间距之间跳动。`TrayItem...`、`TrayTimerMenu`、`TraySwitchMenu`、`TrayTimerEmpty`、`TrayTimerManage`、`TrayItemSwitchDisplay` 与 `TrayItemSwitchTheme` 自动化 ID 保持不变。
 
 ## 页面宽度
 
-除记事页的全宽编辑画布和 AI 对话底部的全宽输入栏外，工具页内容区统一使用 `PageContentMaxWidth`，当前值为 1000 DIP。待办、AI 对话消息区、脚本、切换与设置页在大窗口下居中显示，窄窗口下跟随可用宽度。
+除记事页的全宽编辑画布和 AI 对话底部的全宽输入栏外，工具页内容区统一使用 `PageContentMaxWidth`，当前值为 1000 DIP。待办、AI 对话消息区、脚本、定时、切换与设置页在大窗口下居中显示，窄窗口下跟随可用宽度。
 
 ## 动效
 
-页面切换使用 `EntranceNavigationTransitionInfo`。待办、对话、脚本和运行记录列表使用 `AddDeleteThemeTransition` 与 `RepositionThemeTransition`。主窗口首次内容使用 `EntranceThemeTransition`。所有程序化 `ContentDialog` 在显示前显式应用 `DefaultContentDialogStyle`，规避当前 WinUI 版本缺失入场动画的回归，并继续使用原生关闭动画；复杂对话框内部表单额外使用 `ChildrenTransitions`。运行日志 `Popup` 使用 `PopupThemeTransition` 统一打开和关闭动画，并使用应用内显式遮罩处理点击外部与 `Esc` 关闭，避免脚本启动前台程序后系统轻触关闭层自动关闭日志。以上动画均遵循系统动效设置。
+页面切换使用 `EntranceNavigationTransitionInfo`。待办、对话、脚本和运行记录列表使用 `AddDeleteThemeTransition` 与 `RepositionThemeTransition`。主窗口首次内容使用 `EntranceThemeTransition`。所有程序化 `ContentDialog` 在显示前显式应用 `DefaultContentDialogStyle`，并把 `RequestedTheme` 同步为宿主根元素的 `ActualTheme`，避免运行中切换亮暗主题后对话框背景仍停留在旧主题；继续使用原生关闭动画。复杂对话框内部表单额外使用 `ChildrenTransitions`；定时任务对话框的表单子项采用非错峰的一次同步入场，避免与原生弹窗入场叠加成两段展开。运行日志 `Popup` 使用 `PopupThemeTransition` 统一打开和关闭动画，并使用应用内显式遮罩处理点击外部与 `Esc` 关闭，避免脚本启动前台程序后系统轻触关闭层自动关闭日志。以上动画均遵循系统动效设置。
 
 折叠组件通过应用资源 `ExpanderChevronMargin` 将展开箭头右侧留白统一为 16 DIP，与设置卡片行的右侧控件对齐。
 
@@ -98,6 +100,21 @@ AI 对话页使用 `NavigationCacheMode=Required`。切换到其他工具页时�
 
 运行日志与编辑对话框使用相同宽度上限。运行记录以单列圆角折叠卡片展示，默认展开最近一次，且可同时展开多条；展开后显示一个合并输出区，每行按实际到达顺序显示毫秒时间戳，用蓝色和红色文字区分标准输出与错误输出。弹窗使用固定默认高度，展开或折叠记录时不会发生窗口跳动；展开靠下记录时自动带入可视区域。手动运行结束后自动打开；弹窗使用应用内显式遮罩，可点击空白处或按 `Esc` 关闭。
 
+## 定时
+
+- 页头计数：`QuickTimerSummary`（单行“X 个定时”，与脚本页左上角计数样式一致）
+- 页头入口：`QuickTimerAddButton`
+- 列表与状态：`QuickTimerList`、`QuickTimerEmptyState`、`QuickTimerErrorBar`、`QuickTimerListItem_<taskId>`
+- 行操作：`QuickTimerCancel_<taskId>`
+- 添加对话框：`QuickTimerEditorDialog`、`QuickTimerActionShutdownButton`、`QuickTimerActionRestartButton`、`QuickTimerActionLockButton`、`QuickTimerDelay5Button`、`QuickTimerDelay10Button`、`QuickTimerDelay15Button`、`QuickTimerDelay30Button`、`QuickTimerDelay60Button`、`QuickTimerDelay120Button`、`QuickTimerDelayCustomButton`、`QuickTimerCustomMinutesBox`、`QuickTimerEditorScroll`、`QuickTimerPreview`、`QuickTimerSchedulerHint`、`QuickTimerEditorValidation`；主按钮与取消按钮沿用原生 `PrimaryButton` / `CloseButton` 标识
+- 托盘子菜单：`TrayTimerMenu`、`TrayTimerEmpty`、`TrayTimerItem_<index>`、`TrayTimerManage`
+
+页面参考脚本页：顶部沿用 `ChromeHeaderBarStyle` 固定栏，左上角显示 14 DIP 单行计数“X 个定时”（`LiveSetting=Polite`），右侧是“添加定时”按钮；内容区最大宽度复用 `PageContentMaxWidth`，主体只保留列表、空状态与错误条，列表与空状态占据剩余高度并自行滚动，不嵌套第二层滚动器。
+
+点击页头入口打开 `QuickTimerEditorDialog`。对话框内动作与延迟均使用单选式 `ToggleButton` 快捷按钮，而不是下拉框：三枚动作按钮带图标且始终有一项选中；延迟区为 4 列两行网格（5、10、15、30 分钟；1 小时、2 小时、自定义…，自定义跨两列）。选择“自定义…”后显示 `QuickTimerCustomMinutesBox`（1 至 1440 分钟）与“分钟”单位；预览通过 `LiveSetting=Polite` 实时显示本地日期、时间、动作与相对延迟；底部 `QuickTimerSchedulerHint` 说明任务会注册到 Windows 任务计划程序、应用退出后仍会执行且可由其他应用修改。自定义值不是 1 至 1440 的整数时，`QuickTimerEditorValidation` 在滚动区外说明原因并禁用 `PrimaryButton`；内容区由 `QuickTimerEditorScroll` 随窗口高度调整，校验行固定在滚动区外。
+
+列表先显示执行中、待执行、已停用与外部修改任务（按计划时间由近到远），再显示完成、失败与已错过记录（按结束时间由近到远）；旧文件中可能存在的 `cancelled` 记录不显示。待执行、已停用与外部修改行提供带对象上下文的取消按钮，点击后同时删除 Windows 任务计划程序中的任务、本地记录，并立即从列表与“X 个定时”计数中移除；执行中任务不显示取消按钮；外部修改动作后显示预设动作或“自定义”，系统停用时显示“已停用”，改成循环 / 多触发或非单一可执行动作时显示“外部修改”；失败、错过或外部修改原因作为第三行显示在卡片内。任务注册到 Windows 任务计划程序，应用完全退出后仍会按计划执行；前台页面会在临近计划时间后自动请求后台对账刷新状态。托盘「定时」子菜单打开时短暂等待后台对账结果，展示最多 3 条最近添加的待执行任务，点击任一条或“管理定时…”只跳转到定时页，不直接执行动作。
+
 ## 切换与设置
 
 - 切换：`SwitchTitle`、`DisplaySwitchGroup`、`DisplayGroupSubtitle`、`ThemeSwitchGroup`、`ThemeGroupSubtitle`、`DisplayModesTitle`、`DisplayModesHint`、`ModeCheckBox_*`、`ThemeScheduleToggle`、`ThemeScheduleInfo`、`ThemeWallpaperTitle`、`ThemeWallpaperReset`、`ThemeLightWallpaperName`、`ThemeLightWallpaperButton`、`ThemeDarkWallpaperName`、`ThemeDarkWallpaperButton`、`ThemeWallpaperInfo`
@@ -123,6 +140,8 @@ AI 对话页使用 `NavigationCacheMode=Required`。切换到其他工具页时�
 - [待办](../images/todo.png)（深色）
 - [AI 对话](../images/ai-chat.png)（深色）
 - [脚本](../images/scheduled-tasks.png)（深色）
+- [定时](../images/timers.png)（浅色）
+- [定时任务对话框](../images/timer-editor.png)（深色）
 - [切换](../images/switch.png)（浅色）
 - [设置](../images/settings.png)（浅色）
 

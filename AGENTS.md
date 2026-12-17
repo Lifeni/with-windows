@@ -11,7 +11,7 @@ Windows 常驻托盘的工具箱应用：配置驱动的全局热键 → 动作�
 - **发布通道**：应用版本使用 `vX.Y.Z` tag，由 Release workflow 产出安装器、便携包和 `SHA256SUMS.txt`。
 - **数据边界**：运行时数据保存在 `%APPDATA%\WithWindows\`；AI Key 使用 DPAPI 保护；AI 对话内容会发送到用户配置的 OpenAI 兼容端点；C# 脚本由以当前用户权限运行的隐藏 helper 子进程执行，不是沙箱。
 - **文档入口**：`docs/README.md`、`CHANGELOG.md`、`SECURITY.md`、`docs/agents/development-workflow.md`。
-- **最低验证**：x64 构建与单元测试；界面自动化追加 Windows Sandbox UI 冒烟（常规启动、`--tray` 隐藏启动、六页导航、关闭到托盘、托盘一级/二级菜单），发布前再执行真实启动与截图检查。
+- **最低验证**：x64 构建与单元测试；界面自动化追加 Windows Sandbox UI 冒烟（常规启动、`--tray` 隐藏启动、七页导航、关闭到托盘、托盘一级/二级菜单），发布前再执行真实启动与截图检查。
 - **分支与发布**：功能分支合入 `main`；PR 跑 CI，版本变化或 `v*` tag 触发发布工作流。
 
 ## 技术栈（锁定，不得更换）
@@ -30,7 +30,7 @@ Windows 常驻托盘的工具箱应用：配置驱动的全局热键 → 动作�
 - 运行时数据全在 `%APPDATA%\WithWindows\`，程序目录只放程序与资源
 - `Logger` 与单实例互斥体必须由 `App` 字段持有到进程退出，禁止写成局部 `using`
 - 每次改动后复查 README 与 CHANGELOG；文档与代码不一致视为缺陷
-- **自动化 UI 回归默认在 Windows Sandbox 中运行**：使用 `scripts/test-ui-sandbox.ps1`，只操作隔离访客，不关闭或重启宿主机上的 `WithWindows` 实例；宿主机上的 `winapp ui click`、`hover`、`drag` 只用于手工诊断
+- **自动化 UI 回归默认在 Windows Sandbox 中运行**：使用 `scripts/test-ui-sandbox.ps1`，脚本在新出现的 Sandbox 宿主窗口可见时自动最小化，避免抢占前台；只操作隔离访客，不关闭或重启宿主机上的 `WithWindows` 实例；宿主机上的 `winapp ui click`、`hover`、`drag` 只用于手工诊断
 - **界面改动做完后直接启动应用并保持运行**，让用户立刻看到效果；不要验证完就关掉，也不要等用户自己启动（用户明确要求）
 - **每次发布并确认 Release 资产可用后，必须安装到本机并保持运行**：下载与版本标签对应的安装器，校验 `SHA256SUMS.txt`，关闭当前安装版进程，使用静默安装参数升级，然后重新启动；保留 `%APPDATA%\WithWindows\` 下的用户数据。不要创建自动更新任务或常驻升级程序
 
@@ -76,7 +76,7 @@ winapp ui screenshot
 
 ```text
 src/WithWindows.App/          未打包 WinUI 3 可执行项目（Views/ Controls/ Services/ Tools/ 与 Assets/）
-src/WithWindows.Core/         纯逻辑类库（Actions/ App/ Chat/ Config/ Diagnostics/ Hotkeys/ Interop/ Samples/ Scheduling/ Storage/ Text/ Theme/ Todos/）
+src/WithWindows.Core/         纯逻辑类库（Actions/ App/ Chat/ Config/ Diagnostics/ Hotkeys/ Interop/ Samples/ Scheduling/ Storage/ Text/ Theme/ Timers/ Todos/）
 tests/WithWindows.Core.Tests/ 纯 xunit，只引用 Core
 installer/                    Inno Setup 脚本
 docs/agents/                  项目约定分册（见下）
