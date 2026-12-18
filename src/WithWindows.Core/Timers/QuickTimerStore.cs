@@ -167,47 +167,101 @@ public sealed class QuickTimerStore
                 or QuickTimerStatus.Disabled
                 or QuickTimerStatus.Unsupported) > 0);
 
-    public bool CompleteExecution(string id, DateTimeOffset now)
-        => Mutate(tasks =>
+    /// <summary>删除已完成、失败、错过或旧取消历史记录；未结束任务仍需通过取消流程处理。</summary>
+    public bool DeleteFinished(string id)
+        => Mutate(tasks => tasks.RemoveAll(item =>
+            item.Id == id && QuickTimerPolicy.IsFinished(item.Status)) > 0);
+
+    public bool CompleteExecution(
+        string id,
+        DateTimeOffset finishedAt,
+        QuickTimerAction? action = null,
+        DateTimeOffset? scheduledAt = null)
+    {
+        if (!IsValidSyncedMetadata(action, scheduledAt))
+            return false;
+
+        return Mutate(tasks =>
         {
             QuickTimerTask? task = tasks.FirstOrDefault(item => item.Id == id);
             if (task is null || !QuickTimerPolicy.IsOpen(task.Status))
                 return false;
 
+            ApplySyncedMetadata(task, action, scheduledAt);
             task.Status = QuickTimerStatus.Completed;
-            task.FinishedAt = now;
+            task.FinishedAt = finishedAt;
             task.ErrorMessage = null;
             PruneFinished(tasks);
             return true;
         });
+    }
 
-    public bool FailExecution(string id, string error, DateTimeOffset now)
-        => Mutate(tasks =>
+    public bool FailExecution(
+        string id,
+        string error,
+        DateTimeOffset finishedAt,
+        QuickTimerAction? action = null,
+        DateTimeOffset? scheduledAt = null)
+    {
+        if (!IsValidSyncedMetadata(action, scheduledAt))
+            return false;
+
+        return Mutate(tasks =>
         {
             QuickTimerTask? task = tasks.FirstOrDefault(item => item.Id == id);
             if (task is null || !QuickTimerPolicy.IsOpen(task.Status))
                 return false;
 
+            ApplySyncedMetadata(task, action, scheduledAt);
             task.Status = QuickTimerStatus.Failed;
-            task.FinishedAt = now;
+            task.FinishedAt = finishedAt;
             task.ErrorMessage = NormalizeError(error);
             PruneFinished(tasks);
             return true;
         });
+    }
 
-    public bool MarkMissed(string id, string message, DateTimeOffset now)
-        => Mutate(tasks =>
+    public bool MarkMissed(
+        string id,
+        string message,
+        DateTimeOffset now,
+        QuickTimerAction? action = null,
+        DateTimeOffset? scheduledAt = null)
+    {
+        if (!IsValidSyncedMetadata(action, scheduledAt))
+            return false;
+
+        return Mutate(tasks =>
         {
             QuickTimerTask? task = tasks.FirstOrDefault(item => item.Id == id);
             if (task is null || !QuickTimerPolicy.IsOpen(task.Status))
                 return false;
 
+            ApplySyncedMetadata(task, action, scheduledAt);
             task.Status = QuickTimerStatus.Missed;
             task.FinishedAt = now;
             task.ErrorMessage = NormalizeError(message);
             PruneFinished(tasks);
             return true;
         });
+    }
+
+    private static bool IsValidSyncedMetadata(
+        QuickTimerAction? action,
+        DateTimeOffset? scheduledAt)
+        => (action is not { } resolvedAction || Enum.IsDefined(resolvedAction))
+            && (scheduledAt is not { } resolvedSchedule || resolvedSchedule != default);
+
+    private static void ApplySyncedMetadata(
+        QuickTimerTask task,
+        QuickTimerAction? action,
+        DateTimeOffset? scheduledAt)
+    {
+        if (action is { } resolvedAction)
+            task.Action = resolvedAction;
+        if (scheduledAt is { } resolvedSchedule)
+            task.ScheduledAt = resolvedSchedule;
+    }
 
     private bool Mutate(Func<List<QuickTimerTask>, bool> mutation)
     {

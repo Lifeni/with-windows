@@ -197,12 +197,19 @@ public static class QuickTimerReconciler
             if (hasLastRun && !IsSchedulerStatusCode(lastResult))
             {
                 bool success = lastResult == 0;
+                DateTimeOffset finishedAt = platform.LastRunAt ?? now;
                 bool changed = success
-                    ? store.CompleteExecution(task.Id, now)
+                    ? store.CompleteExecution(
+                        task.Id,
+                        finishedAt,
+                        platform.Action,
+                        scheduledAt)
                     : store.FailExecution(
                         task.Id,
                         $"Windows 计划任务返回 0x{lastResult:X8}。",
-                        now);
+                        finishedAt,
+                        platform.Action,
+                        scheduledAt);
                 if (changed)
                 {
                     if (success)
@@ -231,7 +238,12 @@ public static class QuickTimerReconciler
 
             if (QuickTimerPolicy.IsTooLate(scheduledAt, now))
             {
-                if (store.MarkMissed(task.Id, QuickTimerPolicy.LateMessage, now))
+                if (store.MarkMissed(
+                        task.Id,
+                        QuickTimerPolicy.LateMessage,
+                        now,
+                        platform.Action,
+                        scheduledAt))
                     missed++;
                 TryDelete(scheduler, task.Id, errors, ref cleaned);
                 continue;

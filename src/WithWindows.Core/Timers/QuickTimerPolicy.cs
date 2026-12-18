@@ -49,4 +49,42 @@ public static class QuickTimerPolicy
 
     public static bool IsTooLate(DateTimeOffset scheduledAt, DateTimeOffset now)
         => now - scheduledAt > ExecutionGrace;
+
+    public static bool CanRepeat(QuickTimerTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        if (task.Status != QuickTimerStatus.Completed)
+            return false;
+
+        return task.Action
+            is QuickTimerAction.Shutdown
+                or QuickTimerAction.Restart
+                or QuickTimerAction.Lock;
+    }
+
+    /// <summary>按创建时间与计划时间还原任务配置的延迟分钟数，并限制在允许范围内。</summary>
+    public static int GetConfiguredDelayMinutes(QuickTimerTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        double minutes = (task.ScheduledAt - task.CreatedAt).TotalMinutes;
+        if (minutes <= MinimumDelayMinutes)
+            return MinimumDelayMinutes;
+        if (minutes >= MaximumDelayMinutes)
+            return MaximumDelayMinutes;
+
+        return (int)Math.Ceiling(minutes);
+    }
+
+    public static DateTimeOffset CalculateRepeatSchedule(
+        QuickTimerTask task,
+        DateTimeOffset now)
+    {
+        if (!CanRepeat(task))
+        {
+            throw new InvalidOperationException(
+                "只有已完成的预设定时任务可以重复执行。");
+        }
+
+        return now.AddMinutes(GetConfiguredDelayMinutes(task));
+    }
 }

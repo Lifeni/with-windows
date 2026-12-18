@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -18,6 +19,10 @@ public sealed partial class TimersPage : Page
     private bool _subscribed;
     private bool _windowSubscribed;
     private bool _reloadQueued;
+    private readonly HashSet<string> _repeatInFlight =
+        new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _repeatCooldownUntil =
+        new(StringComparer.Ordinal);
     private DispatcherTimer? _syncTimer;
 
     public TimersPage()
@@ -25,6 +30,7 @@ public sealed partial class TimersPage : Page
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        ActualThemeChanged += OnActualThemeChanged;
     }
 
     public static string RouteTag => "timers";
@@ -110,6 +116,12 @@ public sealed partial class TimersPage : Page
             _reloadQueued = false;
             Reload();
         });
+    }
+
+    private void OnActualThemeChanged(FrameworkElement sender, object args)
+    {
+        if (IsLoaded && XamlRoot is not null)
+            Reload();
     }
 
     private void Reload()
@@ -266,6 +278,90 @@ public sealed partial class TimersPage : Page
         {
             ShowError($"取消定时任务失败：{ex.Message}");
         }
+    }
+
+    private void OnDeleteFinishedClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id })
+            return;
+
+        try
+        {
+            QuickTimerHost? timerHost = App.TimerHost;
+            if (timerHost is null)
+            {
+                ShowError("定时服务尚未启动。");
+                return;
+            }
+            if (!timerHost.DeleteFinished(id))
+            {
+                ShowError("该定时任务不是可删除的历史记录。");
+                return;
+            }
+
+            ErrorBar.IsOpen = false;
+            Reload();
+        }
+        catch (Exception ex)
+        {
+            ShowError($"删除定时记录失败：{ex.Message}");
+        }
+    }
+
+    private void OnRepeatClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id })
+            return;
+
+        long timestamp = Stopwatch.GetTimestamp();
+        if (_repeatInFlight.Contains(id)
+            || (_repeatCooldownUntil.TryGetValue(id, out long cooldownUntil)
+                && timestamp < cooldownUntil))
+        {
+            return;
+        }
+
+        _repeatInFlight.Add(id);
+        try
+        {
+            QuickTimerHost? timerHost = App.TimerHost;
+            if (timerHost is null)
+            {
+                ShowError("定时服务尚未启动。");
+                return;
+            }
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            timerHost.RepeatCompleted(id, now);
+            RecordRepeatCooldown(id);
+            ErrorBar.IsOpen = false;
+            Reload();
+        }
+        catch (Exception ex)
+        {
+            ShowError($"重复执行定时任务失败：{ex.Message}");
+        }
+        finally
+        {
+            _repeatInFlight.Remove(id);
+        }
+    }
+
+    private void RecordRepeatCooldown(string id)
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (_repeatCooldownUntil.Count > 16)
+        {
+            foreach (string expired in _repeatCooldownUntil
+                .Where(pair => now >= pair.Value)
+                .Select(pair => pair.Key)
+                .ToArray())
+            {
+                _repeatCooldownUntil.Remove(expired);
+            }
+        }
+
+        _repeatCooldownUntil[id] = now + Stopwatch.Frequency * 2;
     }
 
     private void OnTimerContainerContentChanging(

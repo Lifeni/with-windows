@@ -43,8 +43,12 @@
                         <TextBlock
                             FontSize="12"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="{x:Bind DetailText}"
-                            TextTrimming="CharacterEllipsis" />
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap">
+                            <Run Text="{x:Bind TimeText}" />
+                            <Run Text="・" />
+                            <Run Foreground="{x:Bind StatusForeground}" Text="{x:Bind StatusText}" />
+                        </TextBlock>
                         <TextBlock
                             FontSize="12"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -53,22 +57,56 @@
                             Visibility="{x:Bind ErrorVisibility}" />
                     </StackPanel>
 
-                    <Button
+                    <StackPanel
                         Grid.Column="2"
-                        Width="36"
-                        Height="36"
-                        Padding="0"
-                        VerticalAlignment="Center"
-                        AutomationProperties.AutomationId="{x:Bind CancelAutomationId}"
-                        AutomationProperties.Name="{x:Bind CancelAutomationName}"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Click="OnCancelClick"
-                        Tag="{x:Bind Id}"
-                        ToolTipService.ToolTip="取消定时"
-                        Visibility="{x:Bind CancelVisibility}">
-                        <FontIcon FontSize="16" Glyph="&#xE711;" />
-                    </Button>
+                        Orientation="Horizontal"
+                        Spacing="2"
+                        VerticalAlignment="Center">
+                        <Button
+                            Width="36"
+                            Height="36"
+                            Padding="0"
+                            AutomationProperties.AutomationId="{x:Bind CancelAutomationId}"
+                            AutomationProperties.Name="{x:Bind CancelAutomationName}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="OnCancelClick"
+                            Tag="{x:Bind Id}"
+                            ToolTipService.ToolTip="取消定时"
+                            Visibility="{x:Bind CancelVisibility}">
+                            <FontIcon FontSize="16" Glyph="&#xE711;" />
+                        </Button>
+
+                        <Button
+                            Width="36"
+                            Height="36"
+                            Padding="0"
+                            AutomationProperties.AutomationId="{x:Bind RepeatAutomationId}"
+                            AutomationProperties.Name="{x:Bind RepeatAutomationName}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="OnRepeatClick"
+                            Tag="{x:Bind Id}"
+                            ToolTipService.ToolTip="按原延迟重复执行"
+                            Visibility="{x:Bind RepeatVisibility}">
+                            <FontIcon FontSize="16" Glyph="&#xE72C;" />
+                        </Button>
+
+                        <Button
+                            Width="36"
+                            Height="36"
+                            Padding="0"
+                            AutomationProperties.AutomationId="{x:Bind DeleteAutomationId}"
+                            AutomationProperties.Name="{x:Bind DeleteAutomationName}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="OnDeleteFinishedClick"
+                            Tag="{x:Bind Id}"
+                            ToolTipService.ToolTip="删除记录"
+                            Visibility="{x:Bind DeleteVisibility}">
+                            <FontIcon FontSize="16" Glyph="&#xE74D;" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>

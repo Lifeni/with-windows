@@ -75,12 +75,13 @@ public class QuickTimerReconcilerTests : IDisposable
             now);
         var scheduler = new FakeScheduler();
         DateTimeOffset scheduledAt = task.ScheduledAt;
+        DateTimeOffset runAt = scheduledAt.AddSeconds(1);
         scheduler.Tasks[task.Id] = new QuickTimerPlatformTask(
             task.Id,
             QuickTimerAction.Shutdown,
             scheduledAt,
             Enabled: true,
-            LastRunAt: scheduledAt.AddSeconds(1),
+            LastRunAt: runAt,
             LastTaskResult: 0);
         DateTimeOffset syncAt = scheduledAt.AddSeconds(10);
 
@@ -92,7 +93,7 @@ public class QuickTimerReconcilerTests : IDisposable
         Assert.Empty(scheduler.Tasks);
         QuickTimerTask completed = Assert.Single(store.GetAll());
         Assert.Equal(QuickTimerStatus.Completed, completed.Status);
-        Assert.Equal(syncAt, completed.FinishedAt);
+        Assert.Equal(runAt, completed.FinishedAt);
     }
 
     [Fact]
@@ -105,12 +106,13 @@ public class QuickTimerReconcilerTests : IDisposable
             now.AddMinutes(30),
             now);
         var scheduler = new FakeScheduler();
+        DateTimeOffset runAt = task.ScheduledAt.AddSeconds(1);
         scheduler.Tasks[task.Id] = new QuickTimerPlatformTask(
             task.Id,
             QuickTimerAction.Restart,
             task.ScheduledAt,
             Enabled: true,
-            LastRunAt: task.ScheduledAt.AddSeconds(1),
+            LastRunAt: runAt,
             LastTaskResult: 5);
 
         QuickTimerSyncResult result = QuickTimerReconciler.Reconcile(
@@ -122,7 +124,103 @@ public class QuickTimerReconcilerTests : IDisposable
         QuickTimerTask failed = Assert.Single(store.GetAll());
         Assert.Equal(QuickTimerStatus.Failed, failed.Status);
         Assert.Equal("Windows 计划任务返回 0x00000005。", failed.ErrorMessage);
+        Assert.Equal(runAt, failed.FinishedAt);
         Assert.Contains(task.Id, scheduler.Deleted);
+    }
+
+    [Fact]
+    public void Reconcile_外部修改动作和计划时间后直接完成时同步终态元数据与实际时间()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        QuickTimerStore store = NewStore();
+        QuickTimerTask task = store.Add(
+            QuickTimerAction.Shutdown,
+            now.AddMinutes(30),
+            now);
+        DateTimeOffset changedScheduledAt = now.AddMinutes(45);
+        DateTimeOffset runAt = changedScheduledAt.AddSeconds(2);
+        var scheduler = new FakeScheduler();
+        scheduler.Tasks[task.Id] = new QuickTimerPlatformTask(
+            task.Id,
+            QuickTimerAction.Restart,
+            changedScheduledAt,
+            Enabled: true,
+            LastRunAt: runAt,
+            LastTaskResult: 0);
+
+        QuickTimerSyncResult result = QuickTimerReconciler.Reconcile(
+            store,
+            scheduler,
+            changedScheduledAt.AddSeconds(10));
+
+        Assert.Equal(1, result.Completed);
+        QuickTimerTask completed = Assert.Single(store.GetAll());
+        Assert.Equal(QuickTimerStatus.Completed, completed.Status);
+        Assert.Equal(QuickTimerAction.Restart, completed.Action);
+        Assert.Equal(changedScheduledAt, completed.ScheduledAt);
+        Assert.Equal(runAt, completed.FinishedAt);
+        Assert.True(QuickTimerPolicy.CanRepeat(completed));
+    }
+
+    [Fact]
+    public void Reconcile_外部改为自定义动作后直接完成时禁止重复()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        QuickTimerStore store = NewStore();
+        QuickTimerTask task = store.Add(
+            QuickTimerAction.Shutdown,
+            now.AddMinutes(30),
+            now);
+        var scheduler = new FakeScheduler();
+        scheduler.Tasks[task.Id] = new QuickTimerPlatformTask(
+            task.Id,
+            QuickTimerAction.Custom,
+            task.ScheduledAt,
+            Enabled: true,
+            LastRunAt: task.ScheduledAt.AddSeconds(1),
+            LastTaskResult: 0);
+
+        QuickTimerReconciler.Reconcile(
+            store,
+            scheduler,
+            task.ScheduledAt.AddSeconds(10));
+
+        QuickTimerTask completed = Assert.Single(store.GetAll());
+        Assert.Equal(QuickTimerStatus.Completed, completed.Status);
+        Assert.Equal(QuickTimerAction.Custom, completed.Action);
+        Assert.False(QuickTimerPolicy.CanRepeat(completed));
+    }
+
+    [Fact]
+    public void Reconcile_外部修改计划时间后错过时同步终态元数据()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        QuickTimerStore store = NewStore();
+        QuickTimerTask task = store.Add(
+            QuickTimerAction.Shutdown,
+            now.AddMinutes(5),
+            now);
+        DateTimeOffset changedScheduledAt = now.AddMinutes(40);
+        var scheduler = new FakeScheduler();
+        scheduler.Tasks[task.Id] = new QuickTimerPlatformTask(
+            task.Id,
+            QuickTimerAction.Restart,
+            changedScheduledAt,
+            Enabled: true,
+            LastRunAt: null,
+            LastTaskResult: TaskHasNotRun);
+
+        QuickTimerSyncResult result = QuickTimerReconciler.Reconcile(
+            store,
+            scheduler,
+            changedScheduledAt.AddMinutes(5));
+
+        Assert.Equal(1, result.Missed);
+        QuickTimerTask missed = Assert.Single(store.GetAll());
+        Assert.Equal(QuickTimerStatus.Missed, missed.Status);
+        Assert.Equal(QuickTimerAction.Restart, missed.Action);
+        Assert.Equal(changedScheduledAt, missed.ScheduledAt);
+        Assert.Equal(QuickTimerPolicy.LateMessage, missed.ErrorMessage);
     }
 
     [Fact]

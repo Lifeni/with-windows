@@ -147,6 +147,189 @@ public class QuickTimerDisplayFormatterTests
     }
 
     [Fact]
+    public void TitleText_按配置延迟与动作生成任务标题()
+    {
+        DateTimeOffset createdAt = new(new DateTime(2026, 12, 17, 20, 0, 0));
+
+        Assert.Equal(
+            "30 分钟后执行关机",
+            QuickTimerDisplayFormatter.TitleText(new QuickTimerTask
+            {
+                Action = QuickTimerAction.Shutdown,
+                CreatedAt = createdAt,
+                ScheduledAt = createdAt.AddMinutes(30),
+            }));
+        Assert.Equal(
+            "2 小时后执行重启",
+            QuickTimerDisplayFormatter.TitleText(new QuickTimerTask
+            {
+                Action = QuickTimerAction.Restart,
+                CreatedAt = createdAt,
+                ScheduledAt = createdAt.AddHours(2),
+            }));
+        Assert.Equal(
+            "1 小时 30 分钟后执行锁屏",
+            QuickTimerDisplayFormatter.TitleText(new QuickTimerTask
+            {
+                Action = QuickTimerAction.Lock,
+                CreatedAt = createdAt,
+                ScheduledAt = createdAt.AddMinutes(90),
+            }));
+        Assert.Equal(
+            "5 分钟后执行自定义动作",
+            QuickTimerDisplayFormatter.TitleText(new QuickTimerTask
+            {
+                Action = QuickTimerAction.Custom,
+                CreatedAt = createdAt,
+                ScheduledAt = createdAt.AddMinutes(5),
+            }));
+    }
+
+    [Fact]
+    public void CanRepeat_仅已完成预设动作可重复并沿用配置延迟()
+    {
+        DateTimeOffset now = new(new DateTime(2026, 12, 17, 23, 15, 0));
+        DateTimeOffset createdAt = now.AddHours(-3);
+        var completed = new QuickTimerTask
+        {
+            Action = QuickTimerAction.Shutdown,
+            CreatedAt = createdAt,
+            ScheduledAt = createdAt.AddMinutes(30),
+            Status = QuickTimerStatus.Completed,
+        };
+        var custom = new QuickTimerTask
+        {
+            Action = QuickTimerAction.Custom,
+            CreatedAt = createdAt,
+            ScheduledAt = createdAt.AddMinutes(30),
+            Status = QuickTimerStatus.Completed,
+        };
+        var failed = new QuickTimerTask
+        {
+            Action = QuickTimerAction.Restart,
+            CreatedAt = createdAt,
+            ScheduledAt = createdAt.AddHours(2),
+            Status = QuickTimerStatus.Failed,
+        };
+        var pending = new QuickTimerTask
+        {
+            Action = QuickTimerAction.Lock,
+            CreatedAt = createdAt,
+            ScheduledAt = createdAt.AddMinutes(5),
+            Status = QuickTimerStatus.Pending,
+        };
+
+        Assert.True(QuickTimerPolicy.CanRepeat(completed));
+        Assert.Equal(30, QuickTimerPolicy.GetConfiguredDelayMinutes(completed));
+        Assert.Equal(
+            now.AddMinutes(30),
+            QuickTimerPolicy.CalculateRepeatSchedule(completed, now));
+        Assert.False(QuickTimerPolicy.CanRepeat(custom));
+        Assert.False(QuickTimerPolicy.CanRepeat(failed));
+        Assert.False(QuickTimerPolicy.CanRepeat(pending));
+        Assert.Throws<InvalidOperationException>(
+            () => QuickTimerPolicy.CalculateRepeatSchedule(custom, now));
+
+        Assert.Equal(
+            1,
+            QuickTimerPolicy.GetConfiguredDelayMinutes(new QuickTimerTask
+            {
+                CreatedAt = createdAt,
+                ScheduledAt = createdAt.AddSeconds(20),
+            }));
+        Assert.Equal(
+            QuickTimerPolicy.MaximumDelayMinutes,
+            QuickTimerPolicy.GetConfiguredDelayMinutes(new QuickTimerTask
+            {
+                CreatedAt = createdAt,
+                ScheduledAt = createdAt.AddHours(25),
+            }));
+    }
+
+    [Fact]
+    public void ListTimeText_按状态显示预计已于与原定时间()
+    {
+        DateTimeOffset now = new(new DateTime(2026, 12, 17, 23, 55, 0));
+        DateTimeOffset scheduledAt = new(new DateTime(2026, 12, 17, 23, 45, 0));
+        DateTimeOffset finishedAt = new(new DateTime(2026, 12, 17, 23, 50, 0));
+
+        Assert.Equal(
+            "预计今天 23:45 执行",
+            QuickTimerDisplayFormatter.ListTimeText(
+                new QuickTimerTask
+                {
+                    ScheduledAt = scheduledAt,
+                    Status = QuickTimerStatus.Pending,
+                },
+                now));
+        Assert.Equal(
+            "预计今天 23:45 执行",
+            QuickTimerDisplayFormatter.ListTimeText(
+                new QuickTimerTask
+                {
+                    ScheduledAt = scheduledAt,
+                    Status = QuickTimerStatus.Disabled,
+                },
+                now));
+        Assert.Equal(
+            "原定今天 23:45 执行",
+            QuickTimerDisplayFormatter.ListTimeText(
+                new QuickTimerTask
+                {
+                    ScheduledAt = scheduledAt,
+                    Status = QuickTimerStatus.Executing,
+                },
+                now));
+        Assert.Equal(
+            "已于今天 23:50 执行",
+            QuickTimerDisplayFormatter.ListTimeText(
+                new QuickTimerTask
+                {
+                    ScheduledAt = scheduledAt,
+                    FinishedAt = finishedAt,
+                    Status = QuickTimerStatus.Completed,
+                },
+                now));
+        Assert.Equal(
+            "已于今天 23:45 执行",
+            QuickTimerDisplayFormatter.ListTimeText(
+                new QuickTimerTask
+                {
+                    ScheduledAt = scheduledAt,
+                    Status = QuickTimerStatus.Completed,
+                },
+                now));
+        Assert.Equal(
+            "原定今天 23:45 执行",
+            QuickTimerDisplayFormatter.ListTimeText(
+                new QuickTimerTask
+                {
+                    ScheduledAt = scheduledAt,
+                    Status = QuickTimerStatus.Failed,
+                },
+                now));
+        Assert.Equal(
+            "原定今天 23:45 执行",
+            QuickTimerDisplayFormatter.ListTimeText(
+                new QuickTimerTask
+                {
+                    ScheduledAt = scheduledAt,
+                    Status = QuickTimerStatus.Missed,
+                },
+                now));
+        Assert.Equal(
+            "已于明天 00:05 执行",
+            QuickTimerDisplayFormatter.ListTimeText(
+                new QuickTimerTask
+                {
+                    ScheduledAt = scheduledAt,
+                    FinishedAt = now.AddMinutes(10),
+                    Status = QuickTimerStatus.Completed,
+                },
+                now));
+    }
+
+    [Fact]
     public void ActionStatus与Tray文案使用中文()
     {
         Assert.Equal("关机", QuickTimerDisplayFormatter.ActionText(QuickTimerAction.Shutdown));
@@ -169,7 +352,7 @@ public class QuickTimerDisplayFormatterTests
             "锁屏・今天 23:45",
             QuickTimerDisplayFormatter.TrayText(task, now));
         Assert.Equal(
-            "今天 23:45・待执行",
-            QuickTimerDisplayFormatter.ListDetailText(task, now));
+            "预计今天 23:45 执行",
+            QuickTimerDisplayFormatter.ListTimeText(task, now));
     }
 }

@@ -97,6 +97,77 @@ public class QuickTimerStoreTests : IDisposable
     }
 
     [Fact]
+    public void DeleteFinished_删除已完成记录并持久化()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        QuickTimerStore store = NewStore();
+        QuickTimerTask task = store.Add(
+            QuickTimerAction.Shutdown,
+            now.AddMinutes(5),
+            now);
+        Assert.True(store.CompleteExecution(task.Id, now.AddMinutes(6)));
+
+        Assert.True(store.DeleteFinished(task.Id));
+        Assert.False(store.DeleteFinished(task.Id));
+        Assert.Empty(store.GetAll());
+        Assert.Empty(NewStore().GetAll());
+    }
+
+    [Fact]
+    public void DeleteFinished_只删除历史记录并拒绝未结束任务()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        QuickTimerStore store = NewStore();
+        QuickTimerTask pending = store.Add(
+            QuickTimerAction.Shutdown,
+            now.AddMinutes(10),
+            now);
+        QuickTimerTask disabled = store.Add(
+            QuickTimerAction.Restart,
+            now.AddMinutes(15),
+            now);
+        QuickTimerTask executing = store.Add(
+            QuickTimerAction.Lock,
+            now.AddMinutes(20),
+            now);
+        QuickTimerTask failed = store.Add(
+            QuickTimerAction.Restart,
+            now.AddMinutes(30),
+            now);
+        QuickTimerTask missed = store.Add(
+            QuickTimerAction.Lock,
+            now.AddMinutes(40),
+            now);
+
+        Assert.True(store.SyncOpenState(
+            disabled.Id,
+            QuickTimerStatus.Disabled,
+            disabled.Action,
+            disabled.ScheduledAt));
+        Assert.True(store.SyncOpenState(
+            executing.Id,
+            QuickTimerStatus.Executing,
+            executing.Action,
+            executing.ScheduledAt));
+        Assert.True(store.FailExecution(failed.Id, "执行失败。", now.AddMinutes(31)));
+        Assert.True(store.MarkMissed(missed.Id, QuickTimerPolicy.LateMessage, now.AddMinutes(41)));
+
+        Assert.False(store.DeleteFinished(pending.Id));
+        Assert.False(store.DeleteFinished(disabled.Id));
+        Assert.False(store.DeleteFinished(executing.Id));
+        Assert.True(store.DeleteFinished(failed.Id));
+        Assert.True(store.DeleteFinished(missed.Id));
+
+        QuickTimerTask[] remaining = NewStore().GetAll()
+            .OrderBy(task => task.CreatedAt)
+            .ToArray();
+        Assert.Equal(3, remaining.Length);
+        Assert.Equal(pending.Id, remaining[0].Id);
+        Assert.Equal(disabled.Id, remaining[1].Id);
+        Assert.Equal(executing.Id, remaining[2].Id);
+    }
+
+    [Fact]
     public void SyncOpenState_同步外部时间动作与执行状态并阻止取消执行中任务()
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;

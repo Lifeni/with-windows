@@ -128,57 +128,88 @@ public sealed class QuickTimerHost : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed)
-                throw new InvalidOperationException("定时服务正在退出。");
+            ThrowIfDisposed();
+            return AddLocked(action, scheduledAt, now);
+        }
+    }
 
-            QuickTimerTask task = _store.Add(
-                action,
-                scheduledAt,
-                now,
-                registered: false);
+    /// <summary>按已完成任务配置的动作与延迟创建一条新的待执行任务，保留原历史记录。</summary>
+    public QuickTimerTask RepeatCompleted(string id, DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            QuickTimerTask original = _store.GetAll()
+                .FirstOrDefault(item => item.Id == id)
+                ?? throw new InvalidOperationException("要重复的定时任务不存在。");
+            DateTimeOffset scheduledAt =
+                QuickTimerPolicy.CalculateRepeatSchedule(original, now);
+            QuickTimerTask repeated = AddLocked(original.Action, scheduledAt, now);
+            _host.Log.Info(
+                $"已重复执行定时任务：原任务 {id}，新任务 {repeated.Id}，"
+                + $"延迟 {QuickTimerPolicy.GetConfiguredDelayMinutes(original)} 分钟");
+            return repeated;
+        }
+    }
+
+    private void ThrowIfDisposed()
+    {
+        if (_disposed)
+            throw new InvalidOperationException("定时服务正在退出。");
+    }
+
+    private QuickTimerTask AddLocked(
+        QuickTimerAction action,
+        DateTimeOffset scheduledAt,
+        DateTimeOffset now)
+    {
+        QuickTimerTask task = _store.Add(
+            action,
+            scheduledAt,
+            now,
+            registered: false);
+        try
+        {
+            _scheduler.Register(task);
+            if (!_store.MarkRegistered(task.Id))
+            {
+                throw new InvalidOperationException(
+                    "Windows 计划任务已注册，但本地记录未能标记为已注册。");
+            }
+            task.Registered = true;
+        }
+        catch (Exception ex)
+        {
             try
             {
-                _scheduler.Register(task);
-                if (!_store.MarkRegistered(task.Id))
-                {
-                    throw new InvalidOperationException(
-                        "Windows 计划任务已注册，但本地记录未能标记为已注册。");
-                }
-                task.Registered = true;
+                _scheduler.Delete(task.Id);
             }
-            catch (Exception ex)
+            catch (Exception cleanupEx)
             {
-                try
-                {
-                    _scheduler.Delete(task.Id);
-                }
-                catch (Exception cleanupEx)
-                {
-                    _host.Log.Error(
-                        $"定时任务：回滚 Windows 计划任务失败：{cleanupEx.Message}");
-                }
-
-                try
-                {
-                    _store.Cancel(task.Id);
-                }
-                catch (Exception cleanupEx)
-                {
-                    _host.Log.Error(
-                        $"定时任务：回滚失败的添加记录时出错：{cleanupEx.Message}");
-                }
-
-                _host.Log.Error($"定时任务：注册 Windows 计划任务失败：{ex.Message}");
-                throw;
+                _host.Log.Error(
+                    $"定时任务：回滚 Windows 计划任务失败：{cleanupEx.Message}");
             }
 
-            _host.Log.Info(
-                $"已添加定时任务：{QuickTimerDisplayFormatter.ActionText(task.Action)}，"
-                + $"计划时间 {task.ScheduledAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}，"
-                + $"任务计划程序路径 "
-                + $"{TaskSchedulerQuickTimerScheduler.FolderDisplayPath}\\{task.Id}");
-            return task;
+            try
+            {
+                _store.Cancel(task.Id);
+            }
+            catch (Exception cleanupEx)
+            {
+                _host.Log.Error(
+                    $"定时任务：回滚失败的添加记录时出错：{cleanupEx.Message}");
+            }
+
+            _host.Log.Error($"定时任务：注册 Windows 计划任务失败：{ex.Message}");
+            throw;
         }
+
+        _host.Log.Info(
+            $"已添加定时任务：{QuickTimerDisplayFormatter.ActionText(task.Action)}，"
+            + $"计划时间 {task.ScheduledAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}，"
+            + $"任务计划程序路径 "
+            + $"{TaskSchedulerQuickTimerScheduler.FolderDisplayPath}\\{task.Id}");
+        return task;
     }
 
     public bool Cancel(string id)
@@ -203,6 +234,39 @@ public sealed class QuickTimerHost : IDisposable
                 return false;
 
             _host.Log.Info($"已取消定时任务：{id}");
+            return true;
+        }
+    }
+
+    public bool DeleteFinished(string id)
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return false;
+
+            QuickTimerTask? task = _store.GetAll()
+                .FirstOrDefault(item => item.Id == id);
+            if (task is null || !QuickTimerPolicy.IsFinished(task.Status))
+                return false;
+
+            if (task.Registered)
+            {
+                try
+                {
+                    _scheduler.Delete(id);
+                }
+                catch (Exception ex)
+                {
+                    _host.Log.Error(
+                        $"定时任务：清理已完成任务对应的 Windows 计划任务失败：{ex.Message}");
+                }
+            }
+
+            if (!_store.DeleteFinished(id))
+                return false;
+
+            _host.Log.Info($"已删除定时任务历史：{id}");
             return true;
         }
     }

@@ -46,8 +46,33 @@ public static class QuickTimerDisplayFormatter
         return $"{date} {local:HH:mm}";
     }
 
-    public static string ListDetailText(QuickTimerTask task, DateTimeOffset now)
-        => $"{ScheduledText(task.ScheduledAt, now)}・{StatusText(task.Status)}";
+    /// <summary>列表时间文案：待执行 / 已停用 / 外部修改使用预计时间，已完成使用实际运行时间，执行中 / 失败 / 错过保留原定时间。</summary>
+    public static string ListTimeText(QuickTimerTask task, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        return task.Status switch
+        {
+            QuickTimerStatus.Completed =>
+                $"已于{ScheduledText(task.FinishedAt ?? task.ScheduledAt, now)} 执行",
+            QuickTimerStatus.Executing =>
+                $"原定{ScheduledText(task.ScheduledAt, now)} 执行",
+            QuickTimerStatus.Failed
+                or QuickTimerStatus.Missed
+                or QuickTimerStatus.Cancelled =>
+                $"原定{ScheduledText(task.ScheduledAt, now)} 执行",
+            _ => $"预计{ScheduledText(task.ScheduledAt, now)} 执行",
+        };
+    }
+
+    /// <summary>任务列表标题：配置的延迟与执行动作，例如“30 分钟后执行关机”。</summary>
+    public static string TitleText(QuickTimerTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        string action = task.Action == QuickTimerAction.Custom
+            ? "自定义动作"
+            : ActionText(task.Action);
+        return $"{DelayText(QuickTimerPolicy.GetConfiguredDelayMinutes(task))}执行{action}";
+    }
 
     public static string TrayText(QuickTimerTask task, DateTimeOffset now)
         => $"{ActionText(task.Action)}・{ScheduledText(task.ScheduledAt, now)}";
@@ -62,9 +87,18 @@ public static class QuickTimerDisplayFormatter
         DateTimeOffset scheduledAt,
         DateTimeOffset now)
     {
-        int minutes = Math.Max(
-            1,
-            (int)Math.Ceiling((scheduledAt - now).TotalMinutes));
+        double rawMinutes = (scheduledAt - now).TotalMinutes;
+        int minutes = rawMinutes <= 1
+            ? 1
+            : rawMinutes >= int.MaxValue
+                ? int.MaxValue
+                : (int)Math.Ceiling(rawMinutes);
+        return DelayText(minutes);
+    }
+
+    public static string DelayText(int minutes)
+    {
+        minutes = Math.Max(1, minutes);
         if (minutes < 60)
             return $"{minutes} 分钟后";
 
