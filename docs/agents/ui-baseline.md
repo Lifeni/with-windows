@@ -30,7 +30,7 @@ winapp ui screenshot -a WithWindows
 - 主导航：`MainNavView`
 - 页面入口：`NavItemNotepad`、`NavItemTodo`、`NavItemAi_chat`、`NavItemScheduled`、`NavItemTimers`、`NavItemDisplay`、`SettingsItem`
 - Sandbox UI 冒烟依次选择七个页面入口，并分别以 `NotepadEditor`、`TodoNewInput`、`ChatInput`、`ScheduledTaskNewButton`、`QuickTimerAddButton`、`DisplaySwitchGroup`、`DefaultWindowPageComboBox` 确认页面已经出现。
-- Sandbox UI 冒烟在页面检查后返回定时页，点击 `QuickTimerAddButton` 打开 `QuickTimerEditorDialog`，确认动作按钮、`QuickTimerDelay30Button` 与 `QuickTimerSchedulerHint` 出现后通过 `PrimaryButton` 添加一条默认 30 分钟后的关机任务，确认出现 `QuickTimerListItem_<id>` 且 Windows 任务计划程序已注册对应任务；外部把任务改成重启并停用后，重新进入定时页确认该行显示“重启”“已停用”，点击 `QuickTimerCancel_<id>` 确认该行与系统任务均被移除；再重新添加一条任务，关闭窗口到托盘并展开「定时」子菜单，随后强制结束应用确认系统计划任务仍保留，再进入 `--tray` 隐藏启动检查。
+- Sandbox UI 冒烟在启动前预置一条已完成历史记录，页面检查后返回定时页，确认该行显示“10 分钟后执行关机”、包含“已于”的执行时间与“已完成”，连续两次触发 `QuickTimerRepeat_<id>` 确认防连点保护下只按原延迟创建一条新的待执行任务并注册 Windows 计划任务、原历史记录保留，新任务行包含“预计”执行时间与“待执行”，再取消新任务确认其列表行、本地记录与系统任务均被移除；随后为完成记录预置同名残留系统任务并点击 `QuickTimerDelete_<id>`，确认列表行、`timers.json` 记录与残留系统任务均被移除；再点击 `QuickTimerAddButton` 打开 `QuickTimerEditorDialog`，确认动作按钮、`QuickTimerDelay30Button` 与 `QuickTimerSchedulerHint` 出现后通过 `PrimaryButton` 添加一条默认 30 分钟后的关机任务，确认出现 `QuickTimerListItem_<id>` 且 Windows 任务计划程序已注册对应任务；外部把任务改成重启并停用后，重新进入定时页确认该行显示“重启”“已停用”，点击 `QuickTimerCancel_<id>` 确认该行与系统任务均被移除；再重新添加一条任务，关闭窗口到托盘并展开「定时」子菜单，随后强制结束应用确认系统计划任务仍保留，再进入 `--tray` 隐藏启动检查。
 - Sandbox UI 冒烟同时覆盖常规启动与 `--tray` 隐藏启动；后者不得出现可见主窗口，但进程必须可响应且托盘图标已注册。
 - Sandbox UI 回归脚本会在本次创建的 Sandbox 宿主窗口首次可见时自动最小化，避免后台自动化抢占前台；脚本不最小化或关闭宿主机上已有窗口。
 - 固定栏分隔线：记事工具栏底部与状态栏顶部、待办输入区顶部、对话标题栏底部与输入区顶部、脚本标题栏底部，各使用 1 DIP `ChromeDividerBrush`；亮色为浅黑线，暗色使用比固定栏更深一档的黑色线，滚动内容内部的卡片之间不加分隔线。
@@ -105,7 +105,7 @@ AI 对话页使用 `NavigationCacheMode=Required`。切换到其他工具页时�
 - 页头计数：`QuickTimerSummary`（单行“X 个定时”，与脚本页左上角计数样式一致）
 - 页头入口：`QuickTimerAddButton`
 - 列表与状态：`QuickTimerList`、`QuickTimerEmptyState`、`QuickTimerErrorBar`、`QuickTimerListItem_<taskId>`
-- 行操作：`QuickTimerCancel_<taskId>`
+- 行操作：`QuickTimerCancel_<taskId>`、`QuickTimerRepeat_<taskId>`、`QuickTimerDelete_<taskId>`
 - 添加对话框：`QuickTimerEditorDialog`、`QuickTimerActionShutdownButton`、`QuickTimerActionRestartButton`、`QuickTimerActionLockButton`、`QuickTimerDelay5Button`、`QuickTimerDelay10Button`、`QuickTimerDelay15Button`、`QuickTimerDelay30Button`、`QuickTimerDelay60Button`、`QuickTimerDelay120Button`、`QuickTimerDelayCustomButton`、`QuickTimerCustomMinutesBox`、`QuickTimerEditorScroll`、`QuickTimerPreview`、`QuickTimerSchedulerHint`、`QuickTimerEditorValidation`；主按钮与取消按钮沿用原生 `PrimaryButton` / `CloseButton` 标识
 - 托盘子菜单：`TrayTimerMenu`、`TrayTimerEmpty`、`TrayTimerItem_<index>`、`TrayTimerManage`
 
@@ -113,7 +113,7 @@ AI 对话页使用 `NavigationCacheMode=Required`。切换到其他工具页时�
 
 点击页头入口打开 `QuickTimerEditorDialog`。对话框内动作与延迟均使用单选式 `ToggleButton` 快捷按钮，而不是下拉框：三枚动作按钮带图标且始终有一项选中；延迟区为 4 列两行网格（5、10、15、30 分钟；1 小时、2 小时、自定义…，自定义跨两列）。选择“自定义…”后显示 `QuickTimerCustomMinutesBox`（1 至 1440 分钟）与“分钟”单位；预览通过 `LiveSetting=Polite` 实时显示本地日期、时间、动作与相对延迟；底部 `QuickTimerSchedulerHint` 说明任务会注册到 Windows 任务计划程序、应用退出后仍会执行且可由其他应用修改。自定义值不是 1 至 1440 的整数时，`QuickTimerEditorValidation` 在滚动区外说明原因并禁用 `PrimaryButton`；内容区由 `QuickTimerEditorScroll` 随窗口高度调整，校验行固定在滚动区外。
 
-列表先显示执行中、待执行、已停用与外部修改任务（按计划时间由近到远），再显示完成、失败与已错过记录（按结束时间由近到远）；旧文件中可能存在的 `cancelled` 记录不显示。待执行、已停用与外部修改行提供带对象上下文的取消按钮，点击后同时删除 Windows 任务计划程序中的任务、本地记录，并立即从列表与“X 个定时”计数中移除；执行中任务不显示取消按钮；外部修改动作后显示预设动作或“自定义”，系统停用时显示“已停用”，改成循环 / 多触发或非单一可执行动作时显示“外部修改”；失败、错过或外部修改原因作为第三行显示在卡片内。任务注册到 Windows 任务计划程序，应用完全退出后仍会按计划执行；前台页面会在临近计划时间后自动请求后台对账刷新状态。托盘「定时」子菜单打开时短暂等待后台对账结果，展示最多 3 条最近添加的待执行任务，点击任一条或“管理定时…”只跳转到定时页，不直接执行动作。
+列表项标题显示配置延迟与执行动作（如“30 分钟后执行关机”，自定义动作为“30 分钟后执行自定义动作”），延迟由 `scheduledAt - createdAt` 还原并限制在 1 至 1440 分钟；副标题显示预计 / 已于 / 原定执行时间与状态（如“预计今天 23:45 执行・待执行”“已于今天 23:50 执行・已完成”）。其中待执行、已停用与外部修改使用预计时间，已完成使用 `finishedAt`（由对账写入平台 `LastRunTime`，缺失时回退计划时间）作为实际执行时间，执行中、失败与错过保留原定时间；状态文字使用系统语义色：已完成成功色、失败错误色、执行中强调色、已错过与外部修改警告色，待执行与已停用使用次级色；主题变化时页面监听 `ActualThemeChanged` 重建列表行以刷新画刷。列表先显示执行中、待执行、已停用与外部修改任务（按计划时间由近到远），再显示完成、失败与已错过记录（按结束时间由近到远）；旧文件中可能存在的 `cancelled` 记录不显示。待执行、已停用与外部修改行提供带对象上下文的取消按钮，点击后同时删除 Windows 任务计划程序中的任务、本地记录，并立即从列表与“X 个定时”计数中移除；执行中任务不显示取消按钮；已完成、失败与已错过行提供带对象上下文的删除按钮，点击后只移除本地历史（记录为已注册时尝试清理残留系统任务），并立即从列表与计数中移除；已完成且动作为关机、重启或锁屏的任务还提供带对象上下文的重复执行按钮，点击后按原动作与原延迟从当前时间创建新的待执行任务并注册 Windows 计划任务，原历史记录保留；同一任务在操作完成后 2 秒内（基于单调时钟）的连续触发只处理一次；未结束、失败、错过与自定义动作任务不显示重复按钮；外部修改动作后显示预设动作或“自定义”，系统停用时显示“已停用”，改成循环 / 多触发或非单一可执行动作时显示“外部修改”；失败、错过或外部修改原因作为第三行显示在卡片内。任务注册到 Windows 任务计划程序，应用完全退出后仍会按计划执行；前台页面会在临近计划时间后自动请求后台对账刷新状态。托盘「定时」子菜单打开时短暂等待后台对账结果，展示最多 3 条最近添加的待执行任务，点击任一条或“管理定时…”只跳转到定时页，不直接执行动作。
 
 ## 切换与设置
 
