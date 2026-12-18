@@ -452,6 +452,14 @@ try {
         throw "The Sandbox smoke test did not remove a cancelled timer from the list."
     }
 
+    if (-not $result.CompletedTimerRepeated) {
+        throw "The Sandbox smoke test did not repeat a completed timer with its original delay."
+    }
+
+    if (-not $result.CompletedTimerDeleted) {
+        throw "The Sandbox smoke test did not delete a completed timer history record."
+    }
+
     if (-not $result.ScheduledTaskRegistered) {
         throw "The Sandbox smoke test did not register a Windows scheduled task."
     }

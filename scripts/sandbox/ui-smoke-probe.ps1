@@ -18,6 +18,8 @@ $result = [ordered]@{
     Rows = @()
     TimerAdded = $false
     TimerCancelled = $false
+    CompletedTimerRepeated = $false
+    CompletedTimerDeleted = $false
     ScheduledTaskRegistered = $false
     ScheduledTaskRemoved = $false
     ScheduledTaskModifiedSynced = $false
@@ -354,6 +356,53 @@ function Get-TimerScheduledTasks {
     return $items
 }
 
+function New-ResidualTimerScheduledTask {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $Name
+    )
+
+    $service = New-Object -ComObject Schedule.Service
+    $service.Connect()
+    $root = $service.GetFolder('\')
+    try {
+        $parent = $root.GetFolder('WithWindows')
+    }
+    catch {
+        $parent = $root.CreateFolder('WithWindows')
+    }
+    try {
+        $folder = $parent.GetFolder('Timers')
+    }
+    catch {
+        $folder = $parent.CreateFolder('Timers')
+    }
+
+    $definition = $service.NewTask(0)
+    $definition.RegistrationInfo.Author = 'With Windows Sandbox Probe'
+    $definition.Principal.UserId =
+        [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $definition.Principal.LogonType = 3
+    $definition.Principal.RunLevel = 0
+    $trigger = $definition.Triggers.Create(1)
+    $trigger.StartBoundary =
+        (Get-Date).AddHours(1).ToString('yyyy-MM-ddTHH:mm:ss')
+    $trigger.Enabled = $true
+    $action = $definition.Actions.Create(0)
+    $action.Path = Join-Path $env:SystemRoot 'System32\shutdown.exe'
+    $action.Arguments = '/s /t 0'
+    $definition.Settings.Enabled = $true
+    $definition.Settings.StartWhenAvailable = $false
+    $null = $folder.RegisterTaskDefinition(
+        $Name,
+        $definition,
+        6,
+        $null,
+        $null,
+        3,
+        $null)
+}
+
 function Update-TimerScheduledTask {
     param(
         [Parameter(Mandatory = $true)]
@@ -626,6 +675,28 @@ public static class SandboxUiProbe
     Get-Process -Name WithWindows -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Milliseconds 500
 
+    $appDataDir = Join-Path $env:APPDATA "WithWindows"
+    New-Item -ItemType Directory -Force -Path $appDataDir | Out-Null
+    $completedTimerId = [guid]::NewGuid().ToString("N")
+    $seedNow = (Get-Date).ToUniversalTime()
+    [ordered]@{
+        version = 2
+        tasks = @(
+            [ordered]@{
+                id = $completedTimerId
+                action = "shutdown"
+                scheduledAt = $seedNow.AddMinutes(-10).ToString("o")
+                createdAt = $seedNow.AddMinutes(-20).ToString("o")
+                status = "completed"
+                registered = $true
+                finishedAt = $seedNow.AddMinutes(-9).ToString("o")
+                errorMessage = $null
+            }
+        )
+    } | ConvertTo-Json -Depth 5 | Set-Content `
+        -LiteralPath (Join-Path $appDataDir "timers.json") `
+        -Encoding utf8
+
     $process = Start-Process `
         -FilePath $AppPath `
         -WorkingDirectory (Split-Path -Parent $AppPath) `
@@ -686,6 +757,231 @@ public static class SandboxUiProbe
     }
 
     Invoke-AutomationElement -Element $timersNav -AutomationId "NavItemTimers"
+    $minuteText = ([string][char]0x5206) + [char]0x949F
+    $afterText = [string][char]0x540E
+    $executeText = ([string][char]0x6267) + [char]0x884C
+    $shutdownText = ([string][char]0x5173) + [char]0x673A
+    $completedText = ([string][char]0x5DF2) + [char]0x5B8C + [char]0x6210
+    $pendingText = ([string][char]0x5F85) + [char]0x6267 + [char]0x884C
+    $alreadyText = ([string][char]0x5DF2) + [char]0x4E8E
+    $expectedText = ([string][char]0x9884) + [char]0x8BA1
+    $repeatTitle = "10 " + $minuteText + $afterText + $executeText + $shutdownText
+
+    $completedRow = Find-AutomationElementById `
+        -Root $mainWindow `
+        -AutomationId ("QuickTimerListItem_" + $completedTimerId) `
+        -TimeoutSeconds 8
+    if ($null -eq $completedRow) {
+        throw "The seeded completed timer history row was not found."
+    }
+    if ($completedRow.Current.Name -notlike ("*" + $repeatTitle + "*") `
+        -or $completedRow.Current.Name -notlike ("*" + $alreadyText + "*") `
+        -or $completedRow.Current.Name -notlike ("*" + $completedText + "*")) {
+        throw "The completed timer row did not show its execution content, scheduled time, and completed state."
+    }
+
+    $completedRepeatButton = Find-AutomationElementById `
+        -Root $mainWindow `
+        -AutomationId ("QuickTimerRepeat_" + $completedTimerId) `
+        -TimeoutSeconds 5
+    if ($null -eq $completedRepeatButton) {
+        throw "A completed timer history record did not expose a repeat button."
+    }
+
+    Invoke-AutomationElement -Element $completedRepeatButton -AutomationId "QuickTimerRepeat"
+    $secondRepeatButton = Find-AutomationElementById `
+        -Root $mainWindow `
+        -AutomationId ("QuickTimerRepeat_" + $completedTimerId) `
+        -TimeoutSeconds 2
+    if ($null -eq $secondRepeatButton) {
+        throw "The repeat button was not available after the first repeat request."
+    }
+    Invoke-AutomationElement -Element $secondRepeatButton -AutomationId "QuickTimerRepeat"
+    Start-Sleep -Milliseconds 250
+
+    $repeatDeadline = (Get-Date).AddSeconds(6)
+    $repeatedTasks = @()
+    $repeatedTask = $null
+    do {
+        $repeatDocument = Get-Content `
+            -LiteralPath (Join-Path $appDataDir "timers.json") `
+            -Raw | ConvertFrom-Json
+        $repeatedTasks = @($repeatDocument.tasks | Where-Object {
+            $_.id -ne $completedTimerId -and $_.status -eq "pending"
+        })
+        $repeatedTask = $repeatedTasks | Select-Object -First 1
+        if ($null -eq $repeatedTask) {
+            Start-Sleep -Milliseconds 100
+        }
+    } while ($null -eq $repeatedTask -and (Get-Date) -lt $repeatDeadline)
+
+    if ($null -eq $repeatedTask) {
+        throw "Repeating a completed timer did not create a new pending timer record."
+    }
+
+    Start-Sleep -Milliseconds 350
+    $repeatDocument = Get-Content `
+        -LiteralPath (Join-Path $appDataDir "timers.json") `
+        -Raw | ConvertFrom-Json
+    $repeatedTasks = @($repeatDocument.tasks | Where-Object {
+        $_.id -ne $completedTimerId -and $_.status -eq "pending"
+    })
+    if ($repeatedTasks.Count -ne 1) {
+        throw "Repeating a completed timer more than once within the debounce window created duplicate pending records."
+    }
+    $repeatedTask = $repeatedTasks[0]
+
+    $originalTask = @($repeatDocument.tasks | Where-Object id -eq $completedTimerId)
+    if ($originalTask.Count -ne 1 -or $originalTask[0].status -ne "completed") {
+        throw "Repeating a completed timer did not preserve the original history record."
+    }
+    if ($repeatedTask.action -ne "shutdown" -or -not [bool]$repeatedTask.registered) {
+        throw "The repeated timer did not preserve the shutdown action or registration state."
+    }
+
+    $repeatedScheduledAt = [DateTimeOffset]::Parse(
+        [string]$repeatedTask.scheduledAt,
+        [Globalization.CultureInfo]::InvariantCulture,
+        [Globalization.DateTimeStyles]::RoundtripKind)
+    $repeatedCreatedAt = [DateTimeOffset]::Parse(
+        [string]$repeatedTask.createdAt,
+        [Globalization.CultureInfo]::InvariantCulture,
+        [Globalization.DateTimeStyles]::RoundtripKind)
+    $repeatedDelayMinutes = ($repeatedScheduledAt - $repeatedCreatedAt).TotalMinutes
+    if ([math]::Abs($repeatedDelayMinutes - 10) -gt 0.05) {
+        throw "Repeating a completed timer did not preserve its 10 minute delay."
+    }
+
+    $repeatedRow = Find-AutomationElementById `
+        -Root $mainWindow `
+        -AutomationId ("QuickTimerListItem_" + $repeatedTask.id) `
+        -TimeoutSeconds 5
+    if ($null -eq $repeatedRow) {
+        throw "Repeating a completed timer did not add a new row to the list."
+    }
+    if ($repeatedRow.Current.Name -notlike ("*" + $repeatTitle + "*") `
+        -or $repeatedRow.Current.Name -notlike ("*" + $expectedText + "*") `
+        -or $repeatedRow.Current.Name -notlike ("*" + $pendingText + "*")) {
+        throw "The repeated timer row did not show its execution content and pending state."
+    }
+
+    $repeatedScheduledDeadline = (Get-Date).AddSeconds(5)
+    do {
+        $repeatedScheduledTasks = @(Get-TimerScheduledTasks | Where-Object {
+            $_.Name -eq [string]$repeatedTask.id
+        })
+        if ($repeatedScheduledTasks.Count -eq 1) {
+            break
+        }
+
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $repeatedScheduledDeadline)
+
+    if ($repeatedScheduledTasks.Count -ne 1 `
+        -or -not $repeatedScheduledTasks[0].Enabled `
+        -or -not $repeatedScheduledTasks[0].TriggerEnabled `
+        -or $repeatedScheduledTasks[0].ActionPath -notlike '*\shutdown.exe' `
+        -or $repeatedScheduledTasks[0].ActionArguments -notmatch '/s\s+/t\s+0' `
+        -or [string]::IsNullOrWhiteSpace($repeatedScheduledTasks[0].TriggerStart)) {
+        throw "The repeated timer did not register the expected Windows scheduled task."
+    }
+
+    $result.CompletedTimerRepeated = $true
+    $repeatedCancelButton = Find-AutomationElementById `
+        -Root $mainWindow `
+        -AutomationId ("QuickTimerCancel_" + $repeatedTask.id) `
+        -TimeoutSeconds 5
+    if ($null -eq $repeatedCancelButton) {
+        throw "The repeated timer did not expose a cancel button."
+    }
+
+    Invoke-AutomationElement -Element $repeatedCancelButton -AutomationId "QuickTimerCancel"
+    $repeatedCancelDeadline = (Get-Date).AddSeconds(5)
+    do {
+        $remainingRepeatedRow = Find-AutomationElementById `
+            -Root $mainWindow `
+            -AutomationId ("QuickTimerListItem_" + $repeatedTask.id) `
+            -TimeoutSeconds 0
+        $remainingRepeatedTasks = @(Get-TimerScheduledTasks)
+        $remainingRepeatDocument = Get-Content `
+            -LiteralPath (Join-Path $appDataDir "timers.json") `
+            -Raw | ConvertFrom-Json
+        $remainingRepeatedRecord = @($remainingRepeatDocument.tasks | Where-Object {
+            $_.id -eq [string]$repeatedTask.id
+        })
+        if ($null -eq $remainingRepeatedRow `
+            -and $remainingRepeatedTasks.Count -eq 0 `
+            -and $remainingRepeatedRecord.Count -eq 0) {
+            break
+        }
+
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $repeatedCancelDeadline)
+
+    if ($null -ne $remainingRepeatedRow `
+        -or $remainingRepeatedTasks.Count -ne 0 `
+        -or $remainingRepeatedRecord.Count -ne 0) {
+        throw "Cancelling the repeated timer did not remove its row, record, and Windows scheduled task."
+    }
+
+    New-ResidualTimerScheduledTask -Name $completedTimerId
+    $residualScheduledTasks = @(Get-TimerScheduledTasks | Where-Object {
+        $_.Name -eq $completedTimerId
+    })
+    if ($residualScheduledTasks.Count -ne 1) {
+        throw "Failed to seed a residual Windows scheduled task for the completed history cleanup check."
+    }
+
+    $completedDeleteButton = Find-AutomationElementByAutomationIdPrefix `
+        -Root $mainWindow `
+        -Prefix "QuickTimerDelete_" `
+        -TimeoutSeconds 8
+    if ($null -eq $completedDeleteButton) {
+        throw "A completed timer history record did not expose a delete button."
+    }
+
+    Invoke-AutomationElement -Element $completedDeleteButton -AutomationId "QuickTimerDelete"
+    $completedRemoveDeadline = (Get-Date).AddSeconds(5)
+    do {
+        $remainingCompletedRow = Find-AutomationElementById `
+            -Root $mainWindow `
+            -AutomationId ("QuickTimerListItem_" + $completedTimerId) `
+            -TimeoutSeconds 0
+        if ($null -eq $remainingCompletedRow) {
+            break
+        }
+
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $completedRemoveDeadline)
+
+    if ($null -ne $remainingCompletedRow) {
+        throw "Deleting a completed timer history record did not remove its row."
+    }
+
+    $completedCleanupDeadline = (Get-Date).AddSeconds(5)
+    do {
+        $remainingCompletedSystemTasks = @(Get-TimerScheduledTasks | Where-Object {
+            $_.Name -eq $completedTimerId
+        })
+        if ($remainingCompletedSystemTasks.Count -eq 0) {
+            break
+        }
+
+        Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $completedCleanupDeadline)
+
+    if ($remainingCompletedSystemTasks.Count -ne 0) {
+        throw "Deleting a completed timer history record did not clean its residual Windows scheduled task."
+    }
+
+    $persistedTimerDocument = Get-Content `
+        -LiteralPath (Join-Path $appDataDir "timers.json") `
+        -Raw | ConvertFrom-Json
+    if (@($persistedTimerDocument.tasks | Where-Object id -eq $completedTimerId).Count -ne 0) {
+        throw "Deleting a completed timer history record did not persist to timers.json."
+    }
+
+    $result.CompletedTimerDeleted = $true
     Add-TimerTaskViaDialog -MainWindow $mainWindow
     $result.TimerAdded = $true
 
